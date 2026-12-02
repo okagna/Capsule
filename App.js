@@ -50,6 +50,7 @@ export default function App() {
     <View style={{ flex: 1 }}>
       {onglet === 'capsules' && (
         <Accueil
+          capsules={capsules}
           onOuvrirAmis={() => setOnglet('amis')}
           onCreer={() => setOnglet('creer')}
           onOuvrirReglages={() => setOnglet('reglages')}
