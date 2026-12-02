@@ -6,6 +6,9 @@ import { Ionicons } from '@expo/vector-icons';
 const DEMANDES_DEPART = [
   { id: '1', nom: 'Leo', photo: 'https://i.pravatar.cc/150?img=59' },
   { id: '2', nom: 'Maya', photo: 'https://i.pravatar.cc/150?img=44' },
+  { id: '3', nom: 'Alicia', photo: 'https://i.pravatar.cc/150?img=45' },
+  { id: '4', nom: 'Thomas', photo: 'https://i.pravatar.cc/150?img=1' },
+
 ];
 
 export default function AjouterAmis({ onRetour }) {

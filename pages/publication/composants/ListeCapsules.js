@@ -1,7 +1,9 @@
 import { StyleSheet, Text, View, ScrollView, Pressable, ImageBackground, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { miniatureDe } from '../../../utils/media';
+import { estOuverte } from '../../../utils/dates';
 
-export default function ListeCapsules({ capsules, onRetour }) {
+export default function ListeCapsules({ capsules, onRetour, flou = true }) {
   const onPressCapsule = (capsule) => {
     Alert.alert(
       'Capsule scellée 🔒',
@@ -29,13 +31,17 @@ export default function ListeCapsules({ capsules, onRetour }) {
             style={({ pressed }) => [styles.ligne, pressed && styles.appui]}
           >
             <ImageBackground
-              source={{ uri: 'https://picsum.photos/seed/coucher/200/200' }}
+              source={{ uri: miniatureDe(c) }}
               style={styles.miniature}
               imageStyle={{ borderRadius: 14 }}
+              blurRadius={!estOuverte(c.ouverture) && flou ? 12 : 0}
             >
-              <View style={styles.play}>
-                <Ionicons name="play" size={14} color="#fff" />
-              </View>
+              {/* Le bouton play seulement pour les vidéos */}
+              {c.media && c.media.type === 'video' && (
+                <View style={styles.play}>
+                  <Ionicons name="play" size={14} color="#fff" />
+                </View>
+              )}
             </ImageBackground>
 
             <Text style={styles.duree}>{c.duree}</Text>

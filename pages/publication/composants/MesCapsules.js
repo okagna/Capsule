@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, ScrollView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import CarteCapsule from './CarteCapsule';
 
-export default function MesCapsules({ capsules, onVoirTout }) {
+export default function MesCapsules({ capsules, onVoirTout, flou }) {
   return (
     <View style={styles.zone}>
       {/* Titre + lien "Voir tout" */}
@@ -20,7 +20,7 @@ export default function MesCapsules({ capsules, onVoirTout }) {
         contentContainerStyle={styles.liste}
       >
         {capsules.map((c) => (
-          <CarteCapsule key={c.id} capsule={c} />
+          <CarteCapsule key={c.id} capsule={c} flou={flou} />
         ))}
       </ScrollView>
     </View>

@@ -1,11 +1,8 @@
-import { StyleSheet, Text, View, Pressable, Alert } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Alert, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { formaterDuree } from '../../../utils/media';
 
-export default function ZonePhoto() {
-
-  const onpresszonephoto=() => {
-    Alert.alert("zone photo appuyé");
-  };
+export default function ZonePhoto({ media, onChoisir }) {
 
   
   const onpressretour=() => {
@@ -29,12 +26,40 @@ export default function ZonePhoto() {
       </View>
 
       {/* Zone photo */}
-      <Pressable onPress={onpresszonephoto} style={styles.zonePhoto}>
-        <View style={styles.rondIcone}>
-          <Ionicons name="image-outline" size={28} color="#6E4FE8" />
-        </View>
-        <Text style={styles.textePhoto}>Ajouter une photo ou une vidéo</Text>
-        <Text style={styles.sousTexte}>Ce que tu veux revoir plus tard</Text>
+      <Pressable
+        onPress={onChoisir}
+        style={[styles.zonePhoto, media && styles.zoneRemplie]}
+      >
+        {!media && (
+          <>
+            <View style={styles.rondIcone}>
+              <Ionicons name="image-outline" size={28} color="#6E4FE8" />
+            </View>
+            <Text style={styles.textePhoto}>Ajouter une photo ou une vidéo</Text>
+            <Text style={styles.sousTexte}>Ce que tu veux revoir plus tard</Text>
+          </>
+        )}
+
+        {/* Une photo a été choisie : on l'affiche */}
+        {media && media.type === 'image' && (
+          <Image source={{ uri: media.uri }} style={styles.apercu} />
+        )}
+
+        {/* Une vidéo a été choisie : pour l'instant, une icône et sa durée */}
+        {media && media.type === 'video' && (
+          <View style={styles.apercuVideo}>
+            <Ionicons name="videocam" size={36} color="#fff" />
+            <Text style={styles.texteVideo}>Vidéo choisie · {formaterDuree(media.duration)}</Text>
+          </View>
+        )}
+
+        {/* Petit rappel qu'on peut changer */}
+        {media && (
+          <View style={styles.changer}>
+            <Ionicons name="refresh" size={14} color="#fff" />
+            <Text style={styles.texteChanger}>Changer</Text>
+          </View>
+        )}
       </Pressable>
 
     </View>
@@ -73,6 +98,44 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 12,
+  },
+  zoneRemplie: {
+    borderWidth: 0,
+    overflow: 'hidden',
+  },
+  apercu: {
+    width: '100%',
+    height: '100%',
+  },
+  apercuVideo: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#3A2E7A',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  texteVideo: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  changer: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  texteChanger: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   rondIcone: {
     width: 60,

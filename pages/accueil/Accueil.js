@@ -5,7 +5,7 @@ import CarteProchaine from './composants/CarteProchaine';
 import { estOuverte } from '../../utils/dates';
 import { CAPSULES_PARTAGEES } from '../../donnees/capsulesPartagees';
 
-export default function Accueil({ onOuvrirAmis, onCreer }) {
+export default function Accueil({ onOuvrirAmis, onCreer, onOuvrirReglages, flou }) {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
 
@@ -19,7 +19,7 @@ export default function Accueil({ onOuvrirAmis, onCreer }) {
     .sort((a, b) => a.ouverture - b.ouverture);
 
   const onPressparametre = () => {
-    Alert.alert("Bouton Paramètre appuyé");
+    onOuvrirReglages();
   };
 
   const onPressprofil = () => {
@@ -80,6 +80,7 @@ export default function Accueil({ onOuvrirAmis, onCreer }) {
                 key={c.id}
                 capsule={c}
                 largeur={largeurCarte}
+                flou={flou}
                 etiquette={index === 0 ? 'Prochaine capsule' : 'Ensuite'}
               />
             ))}

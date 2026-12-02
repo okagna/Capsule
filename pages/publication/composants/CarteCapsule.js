@@ -1,7 +1,12 @@
 import { StyleSheet, Text, View, ImageBackground, Pressable, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { miniatureDe } from '../../../utils/media';
+import { estOuverte } from '../../../utils/dates';
 
-export default function CarteCapsule({ capsule }) {
+export default function CarteCapsule({ capsule, flou = true }) {
+  const verrouillee = !estOuverte(capsule.ouverture);
+  const estVideo = capsule.media && capsule.media.type === 'video';
+
   // Ce qui se passe quand on appuie sur une capsule
   const onPressCapsule = () => {
     Alert.alert(
@@ -16,13 +21,17 @@ export default function CarteCapsule({ capsule }) {
       style={({ pressed }) => [styles.carte, pressed && styles.appui]}
     >
       <ImageBackground
-        source={{ uri: 'https://picsum.photos/seed/coucher/200/200' }}
+        source={{ uri: miniatureDe(capsule) }}
         style={styles.miniature}
         imageStyle={{ borderRadius: 14 }}
+        blurRadius={verrouillee && flou ? 12 : 0}
       >
-        <View style={styles.play}>
-          <Ionicons name="play" size={12} color="#fff" />
-        </View>
+        {/* Le bouton play seulement pour les vidéos */}
+        {estVideo && (
+          <View style={styles.play}>
+            <Ionicons name="play" size={12} color="#fff" />
+          </View>
+        )}
       </ImageBackground>
 
       <View style={styles.bas}>

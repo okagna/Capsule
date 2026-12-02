@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, ImageBackground, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { tempsRestant, formaterDate } from '../../../utils/dates';
 
-export default function CarteProchaine({ capsule, etiquette, largeur }) {
+export default function CarteProchaine({ capsule, etiquette, largeur, flou = true }) {
   return (
     <View style={{ width: largeur, paddingTop: 18 }}>
       {/* Carte derrière, pour l'effet de pile */}
@@ -12,6 +12,7 @@ export default function CarteProchaine({ capsule, etiquette, largeur }) {
         source={{ uri: capsule.miniature }}
         style={[styles.carte, { height: largeur }]}
         imageStyle={{ borderRadius: 32 }}
+        blurRadius={flou ? 15 : 0}
       >
         {/* Voile violet par-dessus la photo */}
         <View style={styles.voile} />

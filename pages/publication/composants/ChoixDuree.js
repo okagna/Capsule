@@ -1,9 +1,15 @@
 import { StyleSheet, Text, View, Pressable, ImageBackground } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { formaterDuree } from '../../../utils/media';
 
 const DUREES = ['48 h', '7 j', '1 mois'];
 
-export default function ChoixDuree({ duree, onChange, onRetour, onSuivant }) {
+export default function ChoixDuree({ media, duree, onChange, onRetour, onSuivant }) {
+  const estVideo = media && media.type === 'video';
+  const image = media && media.type === 'image'
+    ? media.uri
+    : 'https://picsum.photos/seed/coucher/800/600';
+
   return (
     <View style={styles.container}>
       {/* Bouton retour */}
@@ -11,16 +17,20 @@ export default function ChoixDuree({ duree, onChange, onRetour, onSuivant }) {
         <Ionicons name="chevron-back" size={26} color="#3A2E7A" />
       </Pressable>
 
-      {/* Aperçu de la vidéo (image de test) */}
+      {/* Aperçu du souvenir choisi */}
       <ImageBackground
-        source={{ uri: 'https://picsum.photos/seed/coucher/800/600' }}
+        source={{ uri: image }}
         style={styles.apercu}
         imageStyle={{ borderRadius: 28 }}
       >
-        <View style={styles.play}>
-          <Ionicons name="play" size={30} color="#fff" />
-        </View>
-        <Text style={styles.temps}>1:00</Text>
+        {estVideo && (
+          <>
+            <View style={styles.play}>
+              <Ionicons name="play" size={30} color="#fff" />
+            </View>
+            <Text style={styles.temps}>{formaterDuree(media.duration)}</Text>
+          </>
+        )}
       </ImageBackground>
 
       {/* Choix de la durée */}
