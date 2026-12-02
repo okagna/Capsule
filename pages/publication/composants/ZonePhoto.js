@@ -1,29 +1,14 @@
-import { StyleSheet, Text, View, Pressable, Alert, Image } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { formaterDuree } from '../../../utils/media';
 
 export default function ZonePhoto({ media, onChoisir }) {
-
-  
-  const onpressretour=() => {
-    Alert.alert("retour nappuyé");
-  };
 
 
   return (
     <View style={styles.container}>
 
       
-
-      {/* En-tête */}
-      <View style={styles.entete}>
-        <Pressable onPress={onpressretour} style={styles.boutonRetour}>
-          <Ionicons name="chevron-back" size={22} color="#1E1B4B" />
-        </Pressable>
-
-
-        <View style={{ width: 44 }} />
-      </View>
 
       {/* Zone photo */}
       <Pressable
@@ -88,7 +73,6 @@ const styles = StyleSheet.create({
   },
 
   zonePhoto: {
-    marginTop: 20,
     height: 180,
     borderRadius: 28,
     borderWidth: 2,

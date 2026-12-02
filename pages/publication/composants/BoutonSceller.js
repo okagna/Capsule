@@ -1,11 +1,12 @@
 import { StyleSheet, Text, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-export default function BoutonSceller({ onPress }) {
+// texte, icone et style sont optionnels : par défaut "Continuer →"
+export default function BoutonSceller({ onPress, texte = 'Continuer', icone = 'arrow-forward', style }) {
   return (
-    <Pressable style={styles.bouton} onPress={onPress}>
-      <Text style={styles.texte}>Continuer</Text>
-      <Ionicons name="arrow-forward" size={22} color="#fff" />
+    <Pressable style={[styles.bouton, style]} onPress={onPress}>
+      <Text style={styles.texte}>{texte}</Text>
+      <Ionicons name={icone} size={22} color="#fff" />
     </Pressable>
   );
 }
@@ -24,7 +25,6 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
-    bottom:'45%'
   },
   texte: { fontSize: 17, fontWeight: '700', color: '#fff' },
 });

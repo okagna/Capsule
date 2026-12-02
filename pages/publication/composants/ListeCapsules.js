@@ -1,16 +1,11 @@
-import { StyleSheet, Text, View, ScrollView, Pressable, ImageBackground, Alert } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { miniatureDe } from '../../../utils/media';
 import { estOuverte } from '../../../utils/dates';
+import { nomsDestinataires } from '../../../donnees/amis';
+import ImageFond from '../../../composants/ImageFond';
 
-export default function ListeCapsules({ capsules, onRetour, flou = true }) {
-  const onPressCapsule = (capsule) => {
-    Alert.alert(
-      'Capsule scellée 🔒',
-      `Elle se révélera dans ${capsule.duree}. Encore un peu de patience !`
-    );
-  };
-
+export default function ListeCapsules({ capsules, onRetour, flou = true, onOuvrir }) {
   return (
     <View style={styles.container}>
       {/* Retour */}
@@ -27,26 +22,51 @@ export default function ListeCapsules({ capsules, onRetour, flou = true }) {
         {capsules.map((c) => (
           <Pressable
             key={c.id}
-            onPress={() => onPressCapsule(c)}
+            onPress={() => onOuvrir && onOuvrir(c)}
             style={({ pressed }) => [styles.ligne, pressed && styles.appui]}
           >
-            <ImageBackground
-              source={{ uri: miniatureDe(c) }}
-              style={styles.miniature}
-              imageStyle={{ borderRadius: 14 }}
-              blurRadius={!estOuverte(c.ouverture) && flou ? 12 : 0}
-            >
-              {/* Le bouton play seulement pour les vidéos */}
-              {c.media && c.media.type === 'video' && (
-                <View style={styles.play}>
-                  <Ionicons name="play" size={14} color="#fff" />
-                </View>
+            {c.media && c.media.type === 'lettre' ? (
+              // Une lettre : une petite enveloppe à la place de la photo
+              <View style={[styles.miniature, styles.enveloppe]}>
+                <Ionicons
+                  name={estOuverte(c.ouverture) ? 'mail-open-outline' : 'mail-outline'}
+                  size={26}
+                  color="#8A6F55"
+                />
+              </View>
+            ) : (
+              <ImageFond
+                uri={miniatureDe(c)}
+                style={styles.miniature}
+                rayon={14}
+                flou={!estOuverte(c.ouverture) && flou ? 12 : 0}
+              >
+                {/* Le bouton play seulement pour les vidéos */}
+                {c.media && c.media.type === 'video' && (
+                  <View style={styles.play}>
+                    <Ionicons name="play" size={14} color="#fff" />
+                  </View>
+                )}
+              </ImageFond>
+            )}
+
+            <View style={{ flex: 1 }}>
+              <Text style={styles.duree}>
+                {c.media && c.media.type === 'lettre' ? `Lettre · ${c.duree}` : c.duree}
+              </Text>
+              {c.media && c.media.destinataires && c.media.destinataires.length > 0 && (
+                <Text style={styles.pour}>Pour {nomsDestinataires(c.media.destinataires)}</Text>
               )}
-            </ImageBackground>
+              {c.media && c.media.visibilite && (
+                <Text style={styles.pour}>Visible par {c.media.visibilite.toLowerCase()}</Text>
+              )}
+            </View>
 
-            <Text style={styles.duree}>{c.duree}</Text>
-
-            <Ionicons name="lock-closed-outline" size={20} color="#A796F0" />
+            <Ionicons
+              name={estOuverte(c.ouverture) ? 'lock-open-outline' : 'lock-closed-outline'}
+              size={20}
+              color="#A796F0"
+            />
           </Pressable>
         ))}
       </ScrollView>
@@ -97,6 +117,15 @@ const styles = StyleSheet.create({
     height: 60,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  pour: {
+    fontSize: 13,
+    color: '#5B5675',
+    marginTop: 2,
+  },
+  enveloppe: {
+    borderRadius: 14,
+    backgroundColor: '#FFF3E3',
   },
   play: {
     width: 28,

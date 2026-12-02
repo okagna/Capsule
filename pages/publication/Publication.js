@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { StyleSheet, View, Alert } from 'react-native';
+import { useState, useEffect } from 'react';
+import {
+  StyleSheet, View, Alert, Keyboard, KeyboardAvoidingView, TouchableWithoutFeedback, Platform,
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import ZonePhoto from './composants/ZonePhoto';
 import MesCapsules from './composants/MesCapsules';
@@ -7,12 +9,76 @@ import BoutonSceller from './composants/BoutonSceller';
 import ChoixDuree from './composants/ChoixDuree';
 import Confirmation from './composants/Confirmation';
 import ListeCapsules from './composants/ListeCapsules';
+import SelecteurType from './composants/SelecteurType';
+import ZoneLettre from './composants/ZoneLettre';
+import LettreOuverte from './composants/LettreOuverte';
+import PourQui from './composants/PourQui';
+import Visibilite from './composants/Visibilite';
+import { estOuverte, tempsRestant } from '../../utils/dates';
 
 export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 h', flou = true }) {
-  // L'étape affichée : 'creer' → 'duree' → 'confirmation' → retour à 'creer'
+  // L'étape affichée :
+  // photo/vidéo : 'creer' → 'duree' → 'confirmation' → retour à 'creer'
+  // lettre      : 'creer' → 'confirmation' → retour à 'creer'
   const [etape, setEtape] = useState('creer');
   const [duree, setDuree] = useState(dureeParDefaut);
   const [media, setMedia] = useState(null); // null = rien de choisi
+
+  // Type de capsule : 'media' (photo / vidéo) ou 'lettre'
+  const [type, setType] = useState('media');
+  const [texte, setTexte] = useState('');
+  const [pour, setPour] = useState('Moi');
+  const [destinataires, setDestinataires] = useState([]); // identifiants des amis choisis (lettres)
+  const [visibilite, setVisibilite] = useState('Mes abonnés'); // photos / vidéos
+  const [dureeLettre, setDureeLettre] = useState('1 an');
+
+  // true quand le clavier est affiché
+  const [clavierOuvert, setClavierOuvert] = useState(false);
+  useEffect(() => {
+    const ouvert = Keyboard.addListener('keyboardDidShow', () => setClavierOuvert(true));
+    const ferme = Keyboard.addListener('keyboardDidHide', () => setClavierOuvert(false));
+    return () => {
+      ouvert.remove();
+      ferme.remove();
+    };
+  }, []);
+
+  // La capsule ouverte qu'on est en train de lire
+  const [capsuleLue, setCapsuleLue] = useState(null);
+
+  // Appui sur une de tes capsules
+  const ouvrirCapsule = (capsule) => {
+    if (!estOuverte(capsule.ouverture)) {
+      Alert.alert('Capsule scellée 🔒', `Elle se révélera ${tempsRestant(capsule.ouverture).toLowerCase()}.`);
+      return;
+    }
+    if (capsule.media && capsule.media.type === 'lettre') {
+      setCapsuleLue(capsule);
+      setEtape('lire');
+      return;
+    }
+    Alert.alert('Capsule ouverte', 'La lecture des photos et vidéos arrive bientôt.');
+  };
+
+  // Si "Un ami" ou "Plusieurs" est choisi, il faut au moins une personne
+  const destinatairesOK = () => {
+    if (pour !== 'Moi' && destinataires.length === 0) {
+      Alert.alert('Pour qui ?', 'Choisis à quel ami envoyer ta capsule.');
+      return false;
+    }
+    return true;
+  };
+
+  // Bouton "Sceller la lettre"
+  const scellerLettre = () => {
+    Keyboard.dismiss();
+    if (!destinatairesOK()) return;
+    if (texte.trim().length < 10) {
+      Alert.alert('Ta lettre est vide', 'Écris au moins quelques mots à ton futur toi.');
+      return;
+    }
+    setEtape('confirmation');
+  };
 
   // Ouvre la galerie du téléphone pour choisir une photo ou une vidéo
   const choisirMedia = async () => {
@@ -45,7 +111,28 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
   };
 
   if (etape === 'liste') {
-    return <ListeCapsules capsules={capsules} flou={flou} onRetour={() => setEtape('creer')} />;
+    return (
+      <ListeCapsules
+        capsules={capsules}
+        flou={flou}
+        onOuvrir={ouvrirCapsule}
+        onRetour={() => setEtape('creer')}
+      />
+    );
+  }
+
+  if (etape === 'lire' && capsuleLue) {
+    return (
+      <LettreOuverte
+        capsule={capsuleLue}
+        onFermer={() => setEtape('creer')}
+        onRepondre={() => {
+          setType('lettre');
+          setTexte('');
+          setEtape('creer');
+        }}
+      />
+    );
   }
 
   if (etape === 'duree') {
@@ -61,27 +148,78 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
   }
 
   if (etape === 'confirmation') {
+    const estLettre = type === 'lettre';
     return (
       <Confirmation
-        duree={duree}
+        titre={estLettre ? 'Lettre scellée.' : 'Capsule confiée.'}
+        duree={estLettre ? dureeLettre : duree}
         onValider={() => {
-          onAjouter(duree, media);
-          setMedia(null); // on vide pour la prochaine capsule
-          setDuree(dureeParDefaut);
+          if (estLettre) {
+            onAjouter(dureeLettre, { type: 'lettre', texte, pour, destinataires });
+            setTexte('');
+          } else {
+            onAjouter(duree, { ...media, visibilite });
+            setMedia(null); // on vide pour la prochaine capsule
+            setDuree(dureeParDefaut);
+          }
+          setPour('Moi');
+          setDestinataires([]);
           setEtape('creer');
         }}
       />
     );
   }
 
-  // Étape 'creer' : la photo + la petite zone Mes Capsules + le bouton
+  // Étape 'creer'
+  // - TouchableWithoutFeedback : un appui en dehors du texte ferme le clavier
+  // - KeyboardAvoidingView : remonte l'écran pour que le clavier ne cache pas la feuille
   return (
-    <View style={styles.container}>
-      <ZonePhoto media={media} onChoisir={choisirMedia} />
-      <View style={{ flex: 1 }} />
-      <MesCapsules capsules={capsules} flou={flou} onVoirTout={() => setEtape('liste')} />
-      <BoutonSceller onPress={continuer} />
+    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+    {/* Les marges sont sur cette View : KeyboardAvoidingView écrase son propre paddingBottom */}
+    <View style={[styles.container, clavierOuvert && styles.containerClavier]}>
+      {!clavierOuvert && <SelecteurType type={type} onChange={setType} />}
+
+      {type === 'lettre' ? (
+        <>
+          {/* Lettre : la feuille + "pour qui" + la durée */}
+          <ZoneLettre
+            texte={texte}
+            onChangeTexte={setTexte}
+            pour={pour}
+            onChangePour={setPour}
+            destinataires={destinataires}
+            onChangeDestinataires={setDestinataires}
+            duree={dureeLettre}
+            onChangeDuree={setDureeLettre}
+            clavierOuvert={clavierOuvert}
+          />
+          {!clavierOuvert && (
+            <BoutonSceller texte="Sceller la lettre" icone="mail-outline" onPress={scellerLettre} />
+          )}
+        </>
+      ) : (
+        <>
+          {/* Photo / vidéo : pour tes abonnés ou pour tout le monde */}
+          <ZonePhoto media={media} onChoisir={choisirMedia} />
+          <Visibilite valeur={visibilite} onChange={setVisibilite} />
+          <BoutonSceller onPress={continuer} />
+          {/* L'espace libre pousse "Mes Capsules" vers le bas */}
+          <View style={{ flex: 1 }} />
+          <MesCapsules
+            capsules={capsules}
+            flou={flou}
+            onOuvrir={ouvrirCapsule}
+            onVoirTout={() => setEtape('liste')}
+          />
+        </>
+      )}
     </View>
+    </KeyboardAvoidingView>
+    </TouchableWithoutFeedback>
   );
 }
 
@@ -91,7 +229,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEEAFB',
     paddingTop: 60,
     paddingHorizontal: 20,
-    paddingBottom: 180,
-    gap: 22,
+    paddingBottom: 180, // laisse la place à la barre du bas
+    gap: 18,
+  },
+  // Clavier ouvert : la barre du bas est cachée derrière, plus besoin de cette marge
+  containerClavier: {
+    paddingBottom: 12,
   },
 });

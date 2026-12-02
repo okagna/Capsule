@@ -17,6 +17,18 @@ export default function App() {
     { id: '1', duree: '48 h', ouverture: calculerOuverture('48 h') },
     { id: '2', duree: '7 j', ouverture: calculerOuverture('7 j') },
     { id: '3', duree: '1 mois', ouverture: calculerOuverture('1 mois') },
+    // Une lettre écrite il y a un an et ouverte depuis 1 h, pour tester l'ouverture
+    {
+      id: '4',
+      duree: '1 an',
+      creation: Date.now() - 365 * 24 * 60 * 60 * 1000,
+      ouverture: Date.now() - 60 * 60 * 1000,
+      media: {
+        type: 'lettre',
+        pour: 'Moi',
+        texte: "Cher moi du futur,\n\nJ'espère que tu as tenu tes promesses et que tes projets ont avancé. Tu te souviens de cet hiver où tu codais la nuit ?\n\nSois fier du chemin parcouru, et continue.",
+      },
+    },
   ]);
 
   // Les réglages de l'appli (pour l'instant gardés en mémoire)
@@ -40,8 +52,18 @@ export default function App() {
     const nouvelle = {
       id: Date.now().toString(),
       duree,
+      creation: Date.now(),
       ouverture: calculerOuverture(duree),
-      media: media ? { uri: media.uri, type: media.type } : null,
+      media: media
+        ? {
+            uri: media.uri,
+            type: media.type,
+            texte: media.texte,
+            pour: media.pour,
+            destinataires: media.destinataires || [],
+            visibilite: media.visibilite,
+          }
+        : null,
     };
     setCapsules([nouvelle, ...capsules]);
   };

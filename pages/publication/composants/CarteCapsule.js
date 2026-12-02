@@ -1,42 +1,44 @@
-import { StyleSheet, Text, View, ImageBackground, Pressable, Alert } from 'react-native';
+import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { miniatureDe } from '../../../utils/media';
 import { estOuverte } from '../../../utils/dates';
+import ImageFond from '../../../composants/ImageFond';
 
-export default function CarteCapsule({ capsule, flou = true }) {
+export default function CarteCapsule({ capsule, flou = true, onOuvrir }) {
   const verrouillee = !estOuverte(capsule.ouverture);
   const estVideo = capsule.media && capsule.media.type === 'video';
+  const estLettre = capsule.media && capsule.media.type === 'lettre';
 
-  // Ce qui se passe quand on appuie sur une capsule
-  const onPressCapsule = () => {
-    Alert.alert(
-      'Capsule scellée 🔒',
-      `Elle se révélera dans ${capsule.duree}. Encore un peu de patience !`
-    );
-  };
 
   return (
     <Pressable
-      onPress={onPressCapsule}
+      onPress={() => onOuvrir && onOuvrir(capsule)}
       style={({ pressed }) => [styles.carte, pressed && styles.appui]}
     >
-      <ImageBackground
-        source={{ uri: miniatureDe(capsule) }}
-        style={styles.miniature}
-        imageStyle={{ borderRadius: 14 }}
-        blurRadius={verrouillee && flou ? 12 : 0}
-      >
-        {/* Le bouton play seulement pour les vidéos */}
-        {estVideo && (
-          <View style={styles.play}>
-            <Ionicons name="play" size={12} color="#fff" />
-          </View>
-        )}
-      </ImageBackground>
+      {estLettre ? (
+        // Une lettre : une petite enveloppe à la place de la photo
+        <View style={[styles.miniature, styles.enveloppe]}>
+          <Ionicons name={verrouillee ? 'mail-outline' : 'mail-open-outline'} size={28} color="#8A6F55" />
+        </View>
+      ) : (
+        <ImageFond
+          uri={miniatureDe(capsule)}
+          style={styles.miniature}
+          rayon={14}
+          flou={verrouillee && flou ? 12 : 0}
+        >
+          {/* Le bouton play seulement pour les vidéos */}
+          {estVideo && (
+            <View style={styles.play}>
+              <Ionicons name="play" size={12} color="#fff" />
+            </View>
+          )}
+        </ImageFond>
+      )}
 
       <View style={styles.bas}>
         <Text style={styles.duree}>{capsule.duree}</Text>
-        <Ionicons name="lock-closed-outline" size={14} color="#A796F0" />
+        <Ionicons name={verrouillee ? 'lock-closed-outline' : 'lock-open-outline'} size={14} color="#A796F0" />
       </View>
     </Pressable>
   );
@@ -59,6 +61,10 @@ const styles = StyleSheet.create({
     height: 70,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  enveloppe: {
+    borderRadius: 14,
+    backgroundColor: '#FFF3E3',
   },
   play: {
     width: 26,

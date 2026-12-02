@@ -1,13 +1,13 @@
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-export default function Confirmation({ duree, onValider }) {
+export default function Confirmation({ duree, onValider, titre = 'Capsule confiée.' }) {
   return (
     <View style={styles.container}>
       <View style={{ flex: 1 }} />
 
       <Ionicons name="hourglass-outline" size={110} color="#C9BDF7" />
-      <Text style={styles.titre}>Capsule confiée.</Text>
+      <Text style={styles.titre}>{titre}</Text>
       <Text style={styles.duree}>{duree}</Text>
 
       <View style={{ flex: 1 }} />

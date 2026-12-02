@@ -11,9 +11,14 @@ export function calculerOuverture(duree) {
   const maintenant = Date.now();
   if (duree === '48 h') return maintenant + 48 * HEURE;
   if (duree === '7 j') return maintenant + 7 * JOUR;
-  if (duree === '1 mois') {
+  if (duree === '1 mois' || duree === '6 mois') {
     const d = new Date();
-    d.setMonth(d.getMonth() + 1);
+    d.setMonth(d.getMonth() + (duree === '1 mois' ? 1 : 6));
+    return d.getTime();
+  }
+  if (duree === '1 an') {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() + 1);
     return d.getTime();
   }
   return maintenant;

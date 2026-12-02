@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View, ImageBackground, Image } from 'react-native';
+import { StyleSheet, Text, View, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { compteARebours, formaterDate, formaterHeure, progression } from '../../../utils/dates';
 import { formaterDuree } from '../../../utils/media';
+import ImageFond from '../../../composants/ImageFond';
 
 export default function CarteProchaine({ capsule, largeur, flou = true, maintenant }) {
   const morceaux = compteARebours(capsule.ouverture, maintenant);
@@ -18,11 +19,13 @@ export default function CarteProchaine({ capsule, largeur, flou = true, maintena
       {/* Carte derrière, pour l'effet de pile */}
       <View style={styles.derriere} />
 
-      <ImageBackground
-        source={{ uri: capsule.miniature }}
+      {/* L'ombre est sur une View à part : "overflow: hidden" la couperait */}
+      <View style={styles.ombre}>
+      <ImageFond
+        uri={capsule.miniature}
         style={styles.carte}
-        imageStyle={{ borderRadius: 30 }}
-        blurRadius={flou ? 15 : 0}
+        rayon={30}
+        flou={flou ? 15 : 0}
       >
         {/* Voile sombre pour que le texte blanc reste lisible */}
         <View style={styles.voile} />
@@ -61,7 +64,8 @@ export default function CarteProchaine({ capsule, largeur, flou = true, maintena
         <View style={styles.barre}>
           <View style={[styles.remplissage, { width: `${Math.round(avancement * 100)}%` }]} />
         </View>
-      </ImageBackground>
+      </ImageFond>
+      </View>
     </View>
   );
 }
@@ -76,11 +80,13 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     backgroundColor: '#D9D0FA',
   },
+  ombre: {
+    borderRadius: 30,
+    boxShadow: '0 14px 30px rgba(110, 79, 232, 0.25)',
+  },
   carte: {
     height: 290,
     padding: 20,
-    borderRadius: 30,
-    boxShadow: '0 14px 30px rgba(110, 79, 232, 0.25)',
   },
   voile: {
     position: 'absolute',
