@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, Pressable, Alert, Image, ScrollView, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import CarteProchaine from './composants/CarteProchaine';
+import PileCartes from './composants/PileCartes';
 import StoriesRevelees from './composants/StoriesRevelees';
 import { ouverteAujourdhui } from '../../utils/dates';
 import { CAPSULES_PARTAGEES } from '../../donnees/capsulesPartagees';
@@ -19,7 +19,6 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
   }, []);
 
   const largeurCarte = width - 40;
-  const espace = 16;
 
   // Capsules des gens que tu suis, encore fermées, de la plus proche à la plus lointaine
   const aVenir = CAPSULES_PARTAGEES
@@ -36,15 +35,8 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
     Alert.alert('Profil', 'Cette page arrive bientôt.');
   };
 
-  // Pendant qu'on fait glisser : quelle carte est affichée ?
-  const onGlisse = (e) => {
-    const x = e.nativeEvent.contentOffset.x;
-    const index = Math.round(x / (largeurCarte + espace));
-    const indexValide = Math.max(0, Math.min(index, aVenir.length - 1));
-    if (indexValide !== page) {
-      setPage(indexValide);
-    }
-  };
+  // Si une capsule s'ouvre pendant qu'on regarde, on reste dans les limites de la pile
+  const pageValide = Math.min(page, Math.max(0, aVenir.length - 1));
 
   return (
     <View style={styles.container}>
@@ -77,7 +69,7 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
           <View style={styles.enteteSection}>
             <Text style={styles.titreSection}>Prochaine capsule</Text>
             {aVenir.length > 0 && (
-              <Text style={styles.compteSection}>{page + 1} sur {aVenir.length}</Text>
+              <Text style={styles.compteSection}>{pageValide + 1} sur {aVenir.length}</Text>
             )}
           </View>
 
@@ -89,26 +81,14 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
                 <Text style={styles.sousTexteVide}>Ajoute des amis pour voir leurs capsules</Text>
               </View>
             ) : (
-              <ScrollView
-                horizontal
-                style={styles.carrousel}
-                showsHorizontalScrollIndicator={false}
-                snapToInterval={largeurCarte + espace}
-                decelerationRate="fast"
-                onScroll={onGlisse}
-                scrollEventThrottle={16}
-                contentContainerStyle={{ paddingHorizontal: 20, gap: espace }}
-              >
-                {aVenir.map((c) => (
-                  <CarteProchaine
-                    key={c.id}
-                    capsule={c}
-                    largeur={largeurCarte}
-                    flou={flou}
-                    maintenant={maintenant}
-                  />
-                ))}
-              </ScrollView>
+              <PileCartes
+                capsules={aVenir}
+                largeur={largeurCarte}
+                flou={flou}
+                maintenant={maintenant}
+                index={pageValide}
+                onChangeIndex={setPage}
+              />
             )}
 
             {/* Bouton amis posé sur le coin de la carte */}
@@ -124,7 +104,7 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
           {aVenir.length > 1 && (
             <View style={styles.points}>
               {aVenir.map((c, index) => (
-                <View key={c.id} style={[styles.point, index === page && styles.pointActif]} />
+                <View key={c.id} style={[styles.point, index === pageValide && styles.pointActif]} />
               ))}
             </View>
           )}

@@ -4,7 +4,7 @@ import { compteARebours, formaterDate, formaterHeure, progression } from '../../
 import { formaterDuree } from '../../../utils/media';
 import ImageFond from '../../../composants/ImageFond';
 
-export default function CarteProchaine({ capsule, largeur, flou = true, maintenant }) {
+export default function CarteProchaine({ capsule, largeur, flou = true, maintenant, pile = true }) {
   const morceaux = compteARebours(capsule.ouverture, maintenant);
   const avancement = progression(capsule.creation, capsule.ouverture, maintenant);
 
@@ -15,9 +15,9 @@ export default function CarteProchaine({ capsule, largeur, flou = true, maintena
     : 'a scellé une photo';
 
   return (
-    <View style={{ width: largeur, paddingTop: 14 }}>
-      {/* Carte derrière, pour l'effet de pile */}
-      <View style={styles.derriere} />
+    <View style={{ width: largeur, paddingTop: pile ? 14 : 0 }}>
+      {/* Carte derrière, pour l'effet de pile (désactivé quand PileCartes s'en occupe) */}
+      {pile && <View style={styles.derriere} />}
 
       {/* L'ombre est sur une View à part : "overflow: hidden" la couperait */}
       <View style={styles.ombre}>

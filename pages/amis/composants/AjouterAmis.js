@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     height: 56,
     paddingHorizontal: 18,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: 'rgba(255,255,255,0.)',
   },
   champ: {
     flex: 1,
