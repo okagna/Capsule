@@ -11,7 +11,7 @@ const DEMANDES_DEPART = [
 
 ];
 
-export default function AjouterAmis({ onRetour }) {
+export default function AjouterAmis({ onRetour, onScanner, onMonQRCode }) {
   const [recherche, setRecherche] = useState('');
   const [demandes, setDemandes] = useState(DEMANDES_DEPART);
 
@@ -29,10 +29,6 @@ export default function AjouterAmis({ onRetour }) {
     await Share.share({
       message: 'Rejoins-moi sur Capsule ⏳ : https://capsule.app/invite/moi',
     });
-  };
-
-  const scannerQR = () => {
-    Alert.alert('Scanner un QR code', 'Cette fonction arrive bientôt.');
   };
 
   const lancerRecherche = () => {
@@ -66,9 +62,17 @@ export default function AjouterAmis({ onRetour }) {
 
       {/* Actions */}
       <View style={styles.bloc}>
-        <Pressable onPress={scannerQR} style={({ pressed }) => [styles.action, pressed && styles.appui]}>
+        <Pressable onPress={onScanner} style={({ pressed }) => [styles.action, pressed && styles.appui]}>
           <Ionicons name="qr-code-outline" size={24} color="#7D61F4" />
           <Text style={styles.texteAction}>Scanner un QR code</Text>
+          <Ionicons name="chevron-forward" size={20} color="#5B5675" />
+        </Pressable>
+
+        <View style={styles.separateur} />
+
+        <Pressable onPress={onMonQRCode} style={({ pressed }) => [styles.action, pressed && styles.appui]}>
+          <Ionicons name="qr-code" size={24} color="#7D61F4" />
+          <Text style={styles.texteAction}>Mon QR code</Text>
           <Ionicons name="chevron-forward" size={20} color="#5B5675" />
         </Pressable>
 

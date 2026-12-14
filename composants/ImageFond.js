@@ -1,19 +1,28 @@
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 
 // Une image en fond, avec du contenu par-dessus (remplace ImageBackground).
-// Le flou est un calque "verre dépoli" (expo-blur) posé sur l'image :
-// il a la même force quelle que soit la taille de la photo.
+// Le flou se fait en deux couches :
+// 1. blurRadius sur l'image elle-même : marche partout (iOS, Android, web)
+// 2. sur iOS, un calque "verre dépoli" (expo-blur) en plus, pour l'effet givré
 export default function ImageFond({ uri, style, rayon = 0, flou = 0, children }) {
   // flou 12 → intensité 60, flou 15 → 75 (au maximum 100)
   const intensite = Math.min(100, flou * 5);
 
   return (
     <View style={[style, { borderRadius: rayon, overflow: 'hidden' }]}>
-      <Image source={{ uri }} style={styles.plein} contentFit="cover" transition={200} />
+      <Image
+        source={{ uri }}
+        style={styles.plein}
+        contentFit="cover"
+        transition={200}
+        blurRadius={flou > 0 ? flou * 2 : 0}
+      />
 
-      {flou > 0 && <BlurView intensity={intensite} tint="default" style={styles.plein} />}
+      {flou > 0 && Platform.OS === 'ios' && (
+        <BlurView intensity={intensite} tint="default" style={styles.plein} />
+      )}
 
       {children}
     </View>

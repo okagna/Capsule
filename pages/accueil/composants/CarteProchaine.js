@@ -1,92 +1,37 @@
-import { StyleSheet, Text, View, Image } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { compteARebours, formaterDate, formaterHeure, progression } from '../../../utils/dates';
-import { formaterDuree } from '../../../utils/media';
+import { tempsRestant, formaterDate } from '../../../utils/dates';
 import ImageFond from '../../../composants/ImageFond';
 
-export default function CarteProchaine({ capsule, largeur, flou = true, maintenant, pile = true }) {
-  const morceaux = compteARebours(capsule.ouverture, maintenant);
-  const avancement = progression(capsule.creation, capsule.ouverture, maintenant);
-
-  // "a scellé une vidéo · 0:42" ou "a scellé une photo"
-  const estVideo = capsule.media && capsule.media.type === 'video';
-  const description = estVideo
-    ? `a scellé une vidéo · ${formaterDuree(capsule.media.duree)}`
-    : 'a scellé une photo';
+// Une capsule à venir : tout est centré, comme sur la maquette
+export default function CarteProchaine({ capsule, largeur, flou = true, maintenant, etiquette = 'Prochaine capsule' }) {
+  const hauteur = Math.round(largeur * 0.88);
 
   return (
-    <View style={{ width: largeur, paddingTop: pile ? 14 : 0 }}>
-      {/* Carte derrière, pour l'effet de pile (désactivé quand PileCartes s'en occupe) */}
-      {pile && <View style={styles.derriere} />}
-
-      {/* L'ombre est sur une View à part : "overflow: hidden" la couperait */}
-      <View style={styles.ombre}>
-      <ImageFond
-        uri={capsule.miniature}
-        style={styles.carte}
-        rayon={30}
-        flou={flou ? 15 : 0}
-      >
-        {/* Voile sombre pour que le texte blanc reste lisible */}
+    <View style={[styles.ombre, { width: largeur }]}>
+      <ImageFond uri={capsule.miniature} style={{ height: hauteur }} rayon={34} flou={flou ? 15 : 0}>
+        {/* Voile violet pour que le texte blanc reste lisible */}
         <View style={styles.voile} />
 
-        {/* Qui l'a scellée */}
-        <View style={styles.auteur}>
-          <Image source={{ uri: capsule.photo }} style={styles.photo} />
-          <View>
-            <Text style={styles.nom}>{capsule.nom}</Text>
-            <Text style={styles.description}>{description}</Text>
+        <View style={styles.contenu}>
+          <View style={styles.pastille}>
+            <Text style={styles.textePastille}>{etiquette}</Text>
           </View>
-        </View>
 
-        <View style={{ flex: 1 }} />
+          <Text style={styles.temps}>{tempsRestant(capsule.ouverture)}</Text>
+          <Text style={styles.date}>{formaterDate(capsule.ouverture)}</Text>
 
-        {/* Compte à rebours */}
-        <View style={styles.ligneRevele}>
-          <Ionicons name="lock-closed-outline" size={15} color="#fff" />
-          <Text style={styles.revele}>SE RÉVÈLE DANS</Text>
-        </View>
-
-        <View style={styles.compteur}>
-          {morceaux.map((m) => (
-            <View key={m.unite} style={styles.morceau}>
-              <Text style={styles.chiffre}>{m.valeur}</Text>
-              <Text style={styles.unite}>{m.unite}</Text>
-            </View>
-          ))}
-        </View>
-
-        <Text style={styles.date}>
-          {formaterDate(capsule.ouverture)} · {formaterHeure(capsule.ouverture)}
-        </Text>
-
-        {/* Barre de progression */}
-        <View style={styles.barre}>
-          <View style={[styles.remplissage, { width: `${Math.round(avancement * 100)}%` }]} />
+          <Ionicons name="lock-closed" size={30} color="#fff" style={styles.cadenas} />
         </View>
       </ImageFond>
-      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  derriere: {
-    position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: 60,
-    borderRadius: 26,
-    backgroundColor: '#D9D0FA',
-  },
   ombre: {
-    borderRadius: 30,
-    boxShadow: '0 14px 30px rgba(110, 79, 232, 0.25)',
-  },
-  carte: {
-    height: 290,
-    padding: 20,
+    borderRadius: 34,
+    boxShadow: '0 16px 34px rgba(110, 79, 232, 0.28)',
   },
   voile: {
     position: 'absolute',
@@ -94,79 +39,38 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderRadius: 30,
-    backgroundColor: 'rgba(30, 27, 75, 0.35)',
+    backgroundColor: 'rgba(110, 79, 232, 0.22)',
   },
-  auteur: {
-    flexDirection: 'row',
+  contenu: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 10,
-    paddingRight: 60, // laisse la place au bouton amis
+    paddingHorizontal: 20,
   },
-  photo: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#fff',
+  pastille: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
   },
-  nom: {
-    fontSize: 16,
+  textePastille: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1E1B4B',
+  },
+  temps: {
+    marginTop: 18,
+    fontSize: 40,
     fontWeight: 'bold',
     color: '#fff',
-  },
-  description: {
-    fontSize: 13,
-    color: '#fff',
-  },
-  ligneRevele: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  revele: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    color: '#fff',
-  },
-  compteur: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 14,
-    marginTop: 4,
-  },
-  morceau: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  chiffre: {
-    fontSize: 50,
-    fontWeight: 'bold',
-    color: '#fff',
-    letterSpacing: -1,
-  },
-  unite: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
+    letterSpacing: -0.5,
   },
   date: {
-    fontSize: 14,
+    marginTop: 6,
+    fontSize: 18,
     color: '#fff',
-    marginTop: 2,
   },
-  barre: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    marginTop: 14,
-    overflow: 'hidden',
-  },
-  remplissage: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#fff',
+  cadenas: {
+    marginTop: 30,
   },
 });

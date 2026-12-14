@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, Pressable, Alert, Image, ScrollView, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, Pressable, Alert, Image, ScrollView, Text, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import PileCartes from './composants/PileCartes';
-import StoriesRevelees from './composants/StoriesRevelees';
-import { ouverteAujourdhui } from '../../utils/dates';
+import QuestionDuMoment from './composants/QuestionDuMoment';
+import Verre from '../../composants/Verre';
 import { CAPSULES_PARTAGEES } from '../../donnees/capsulesPartagees';
+import { QUESTION_ACTIVE } from '../../config';
 
-export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrirReglages, flou }) {
+export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onOuvrirReglages, onOuvrirProfil, flou }) {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
 
@@ -18,22 +19,12 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
     return () => clearInterval(minuteur); // on arrête le minuteur quand on quitte l'écran
   }, []);
 
-  const largeurCarte = width - 40;
+  const largeurCarte = width - 80;
 
   // Capsules des gens que tu suis, encore fermées, de la plus proche à la plus lointaine
   const aVenir = CAPSULES_PARTAGEES
     .filter((c) => c.ouverture > maintenant)
     .sort((a, b) => a.ouverture - b.ouverture);
-
-  // Capsules des gens que tu suis, ouvertes dans les dernières 24 h
-  const revelees = CAPSULES_PARTAGEES.filter((c) => ouverteAujourdhui(c.ouverture, maintenant));
-
-  // Tes capsules encore scellées
-  const mesScellees = capsules.filter((c) => c.ouverture > maintenant).length;
-
-  const onPressprofil = () => {
-    Alert.alert('Profil', 'Cette page arrive bientôt.');
-  };
 
   // Si une capsule s'ouvre pendant qu'on regarde, on reste dans les limites de la pile
   const pageValide = Math.min(page, Math.max(0, aVenir.length - 1));
@@ -42,93 +33,69 @@ export default function Accueil({ capsules = [], onOuvrirAmis, onCreer, onOuvrir
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.contenu} showsVerticalScrollIndicator={false}>
 
-        {/* En-tête : profil | Bonjour + logo | réglages */}
+        {/* En-tête : photo de profil à gauche, réglages à droite */}
         <View style={styles.entete}>
-          <Pressable onPress={onPressprofil} style={styles.avatar} hitSlop={6}>
-            <Ionicons name="person" size={22} color="#3A2E7A" />
+          <Pressable onPress={onOuvrirProfil} style={styles.avatar} hitSlop={6}>
+            <Ionicons name="person" size={30} color="#3A2E7A" />
           </Pressable>
-
-          <View style={{ flex: 1 }}>
-            <Text style={styles.bonjour}>Bonjour 👋</Text>
-            <View style={styles.logoTitre}>
-              <Image source={require('../../assets/logo.png')} style={styles.logo} resizeMode="contain" />
-              <Text style={styles.titre}>Capsule</Text>
-            </View>
-          </View>
-
-          <Pressable onPress={onOuvrirReglages} style={styles.boutonRond} hitSlop={6}>
-            <Ionicons name="settings-outline" size={22} color="#1E1B4B" />
+          <Pressable onPress={onOuvrirReglages} hitSlop={10}>
+            <Ionicons name="settings-outline" size={30} color="#3B3858" />
           </Pressable>
         </View>
 
-        {/* Capsules ouvertes aujourd'hui (seulement s'il y en a) */}
-        {revelees.length > 0 && <StoriesRevelees capsules={revelees} />}
-
-        {/* Prochaines capsules */}
-        <View style={styles.section}>
-          <View style={styles.enteteSection}>
-            <Text style={styles.titreSection}>Prochaine capsule</Text>
-            {aVenir.length > 0 && (
-              <Text style={styles.compteSection}>{pageValide + 1} sur {aVenir.length}</Text>
-            )}
-          </View>
-
-          <View>
-            {aVenir.length === 0 ? (
-              <View style={styles.vide}>
-                <Ionicons name="hourglass-outline" size={40} color="#A796F0" />
-                <Text style={styles.texteVide}>Aucune capsule en attente</Text>
-                <Text style={styles.sousTexteVide}>Ajoute des amis pour voir leurs capsules</Text>
-              </View>
-            ) : (
-              <PileCartes
-                capsules={aVenir}
-                largeur={largeurCarte}
-                flou={flou}
-                maintenant={maintenant}
-                index={pageValide}
-                onChangeIndex={setPage}
-              />
-            )}
-
-            {/* Bouton amis posé sur le coin de la carte */}
-            <Pressable
-              onPress={onOuvrirAmis}
-              style={({ pressed }) => [styles.boutonAmis, pressed && styles.appui]}
-            >
-              <Ionicons name="people-outline" size={28} color="#fff" />
-            </Pressable>
-          </View>
-
-          {/* Points */}
-          {aVenir.length > 1 && (
-            <View style={styles.points}>
-              {aVenir.map((c, index) => (
-                <View key={c.id} style={[styles.point, index === pageValide && styles.pointActif]} />
-              ))}
+        {/* La pile de capsules */}
+        <View style={styles.zonePile}>
+          {aVenir.length === 0 ? (
+            <View style={[styles.vide, { width: largeurCarte, height: largeurCarte * 0.88 }]}>
+              <Ionicons name="hourglass-outline" size={40} color="#A796F0" />
+              <Text style={styles.texteVide}>Aucune capsule en attente</Text>
+              <Text style={styles.sousTexteVide}>Ajoute des amis pour voir leurs capsules</Text>
             </View>
+          ) : (
+            <PileCartes
+              capsules={aVenir}
+              largeur={largeurCarte}
+              flou={flou}
+              maintenant={maintenant}
+              index={pageValide}
+              onChangeIndex={setPage}
+            />
           )}
+
+          {/* Bouton amis en verre, posé sur le coin de la pile */}
+          <Pressable
+            onPress={onOuvrirAmis}
+            style={({ pressed }) => [styles.boutonAmis, pressed && styles.appui]}
+          >
+            <Verre rayon={40} style={styles.verreAmis}>
+              <Ionicons name="people" size={36} color="#7D4CF0" />
+            </Verre>
+          </Pressable>
         </View>
 
-        {/* Deux petits compteurs */}
-        <View style={styles.compteurs}>
-          <View style={styles.compteurCarte}>
-            <Text style={styles.compteurNombre}>{aVenir.length}</Text>
-            <Text style={styles.compteurTexte}>en attente pour toi</Text>
+        {/* Points */}
+        {aVenir.length > 1 && (
+          <View style={styles.points}>
+            {/* Un appui sur un point affiche directement cette capsule */}
+            {aVenir.map((c, index) => (
+              <Pressable key={c.id} onPress={() => setPage(index)} hitSlop={8}>
+                <View style={[styles.point, index === pageValide && styles.pointActif]} />
+              </Pressable>
+            ))}
           </View>
-          <View style={styles.compteurCarte}>
-            <Text style={styles.compteurNombre}>{mesScellees}</Text>
-            <Text style={styles.compteurTexte}>scellée{mesScellees > 1 ? 's' : ''} par toi</Text>
-          </View>
-        </View>
+        )}
+
+        {/* Question du moment : une idée de capsule (désactivée pour l'instant, voir config.js) */}
+        {QUESTION_ACTIVE && <QuestionDuMoment onPress={onRepondreQuestion} />}
       </ScrollView>
 
-      {/* Gros bouton + en bas */}
+      {/* Bouton capsule en bas : créer une capsule */}
       <Pressable
         onPress={onCreer}
-        style={({ pressed }) => [styles.boutonPlus, pressed && styles.appui]}
+        style={({ pressed }) => [styles.boutonCapsule, pressed && styles.appui]}
+        accessibilityLabel="Créer une capsule"
       >
-        <Ionicons name="add" size={42} color="#fff" />
+        <Image source={require('../../assets/bouton-capsule.png')} style={styles.imageCapsule} />
       </Pressable>
     </View>
   );
@@ -140,99 +107,48 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEEAFB',
   },
   contenu: {
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 140, // laisse la place au bouton +
-    gap: 22,
+    paddingTop: 70,
+    paddingHorizontal: 24,
+    paddingBottom: 170, // laisse la place au bouton capsule
+    gap: 24,
   },
 
   // En-tête
   entete: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: '#fff',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: '#D9D0FA',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  bonjour: {
-    fontSize: 13,
-    color: '#5B5675',
-  },
-  logoTitre: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  logo: {
-    width: 22,
-    height: 22,
-  },
-  titre: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#1E1B4B',
-  },
-  boutonRond: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
 
-  // Section "Prochaine capsule"
-  section: {
-    gap: 10,
-  },
-  enteteSection: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  titreSection: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#1E1B4B',
-  },
-  compteSection: {
-    fontSize: 13,
-    color: '#5B5675',
-  },
-  carrousel: {
-    flexGrow: 0,
-    marginHorizontal: -20, // les cartes peuvent aller jusqu'aux bords de l'écran
+  // Pile
+  zonePile: {
+    alignItems: 'center',
+    marginTop: 40,
   },
   boutonAmis: {
     position: 'absolute',
-    top: -6,
-    right: -4,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#8B6CF6',
-    borderWidth: 4,
-    borderColor: '#EEEAFB',
+    top: -14,
+    right: -16,
+  },
+  verreAmis: {
+    width: 80,
+    height: 80,
     justifyContent: 'center',
     alignItems: 'center',
-    boxShadow: '0 6px 16px rgba(123, 96, 246, 0.4)',
   },
   appui: {
     transform: [{ scale: 0.94 }],
   },
   vide: {
-    height: 220,
-    marginTop: 14,
-    borderRadius: 30,
+    borderRadius: 34,
     borderWidth: 2,
     borderStyle: 'dashed',
     borderColor: '#C9BDF7',
@@ -254,54 +170,29 @@ const styles = StyleSheet.create({
   points: {
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 8,
-    marginTop: 4,
+    gap: 12,
+    marginTop: -6,
   },
   point: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#C2B5F5',
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#D3CAF7',
   },
   pointActif: {
-    width: 22,
-    backgroundColor: '#6E4FE8',
+    backgroundColor: '#7D4CF0',
   },
 
-  // Compteurs
-  compteurs: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  compteurCarte: {
-    flex: 1,
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    gap: 2,
-  },
-  compteurNombre: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#1E1B4B',
-  },
-  compteurTexte: {
-    fontSize: 13,
-    color: '#5B5675',
-  },
-
-  // Bouton +
-  boutonPlus: {
+  // Bouton capsule
+  boutonCapsule: {
     position: 'absolute',
-    bottom: 34,
+    bottom: 40,
     alignSelf: 'center',
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#6E4FE8',
-    justifyContent: 'center',
-    alignItems: 'center',
-    boxShadow: '0 10px 26px rgba(110, 79, 232, 0.45)',
+    borderRadius: 30,
+    boxShadow: '0 12px 28px rgba(125, 76, 240, 0.45)',
+  },
+  imageCapsule: {
+    width: 58,
+    height: 112,
   },
 });

@@ -2,18 +2,19 @@ import { useRef } from 'react';
 import { StyleSheet, View, Animated, PanResponder } from 'react-native';
 import CarteProchaine from './CarteProchaine';
 
-const SEUIL = 110; // distance (en points) à glisser pour passer à la carte suivante
+const SEUIL = 110; // distance (en points) à glisser pour changer de carte
 const DECALAGE = 12; // de combien chaque carte derrière dépasse en haut
 
-// Une pile de cartes façon Tinder : la capsule affichée devant, les vraies capsules
-// suivantes juste derrière (un peu plus petites). Quand on fait glisser celle du dessus,
-// la suivante grandit et prend sa place.
+// Une pile de cartes façon Tinder :
+// - glisser vers la GAUCHE : la carte s'envole, la suivante (derrière) passe devant
+// - glisser vers la DROITE : la carte précédente revient par la gauche, par-dessus
 export default function PileCartes({ capsules, largeur, flou, maintenant, index, onChangeIndex }) {
   const x = useRef(new Animated.Value(0)).current;
+  const sortie = largeur * 1.4; // distance pour qu'une carte sorte de l'écran
 
   // Le PanResponder est créé une seule fois : on lui donne les valeurs à jour via une ref
   const etat = useRef({});
-  etat.current = { index, n: capsules.length, onChangeIndex, largeur };
+  etat.current = { index, n: capsules.length, onChangeIndex, sortie };
 
   const glisse = useRef(
     PanResponder.create({
@@ -22,40 +23,64 @@ export default function PileCartes({ capsules, largeur, flou, maintenant, index,
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => x.setValue(g.dx),
       onPanResponderRelease: (_, g) => {
-        const { index, n, onChangeIndex, largeur } = etat.current;
+        const { index, n, onChangeIndex, sortie } = etat.current;
+        const fin = (nouvelIndex) => {
+          onChangeIndex(nouvelIndex);
+          x.setValue(0);
+        };
 
-        if (n > 1 && Math.abs(g.dx) > SEUIL) {
-          // Assez loin : la carte s'envole, puis la suivante passe devant
-          const sens = g.dx > 0 ? 1 : -1;
-          Animated.timing(x, { toValue: sens * largeur * 1.4, duration: 200, useNativeDriver: true }).start(() => {
-            onChangeIndex((index + 1) % n); // après la dernière, on revient à la première
-            x.setValue(0);
-          });
+        if (n > 1 && g.dx < -SEUIL) {
+          // Vers la gauche : la carte du dessus s'envole → carte suivante
+          Animated.timing(x, { toValue: -sortie, duration: 200, useNativeDriver: true })
+            .start(() => fin((index + 1) % n));
+        } else if (n > 1 && g.dx > SEUIL) {
+          // Vers la droite : la carte précédente finit d'arriver → carte précédente
+          Animated.timing(x, { toValue: sortie, duration: 200, useNativeDriver: true })
+            .start(() => fin((index - 1 + n) % n));
         } else {
-          // Pas assez loin : la carte revient en place
+          // Pas assez loin : tout revient en place
           Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
         }
       },
     })
   ).current;
 
-  // La carte du dessus penche un peu quand on la fait glisser
-  const rotation = x.interpolate({
-    inputRange: [-largeur, 0, largeur],
-    outputRange: ['-8deg', '0deg', '8deg'],
-  });
+  const n = capsules.length;
 
-  // 0 quand la carte du dessus est en place, 1 quand on l'a glissée d'une largeur
-  const avance = x.interpolate({
-    inputRange: [-largeur, 0, largeur],
-    outputRange: [1, 0, 1],
+  // --- Carte du dessus : elle ne bouge que quand on glisse vers la gauche ---
+  const xDessus = x.interpolate({
+    inputRange: [-sortie, 0, sortie],
+    outputRange: [-sortie, 0, 0],
+  });
+  const rotationDessus = x.interpolate({
+    inputRange: [-largeur, 0],
+    outputRange: ['-8deg', '0deg'],
     extrapolate: 'clamp',
   });
 
-  const n = capsules.length;
+  // --- Carte précédente : cachée à gauche, elle arrive quand on glisse vers la droite ---
+  const xPrecedente = x.interpolate({
+    inputRange: [0, sortie],
+    outputRange: [-sortie, 0],
+    extrapolate: 'clamp',
+  });
+  const rotationPrecedente = x.interpolate({
+    inputRange: [0, sortie],
+    outputRange: ['-8deg', '0deg'],
+    extrapolate: 'clamp',
+  });
+
+  // --- Cartes derrière : elles avancent quand la carte du dessus part à gauche ---
+  const avance = x.interpolate({
+    inputRange: [-largeur, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
   const couches = Math.min(2, n - 1); // cartes visibles derrière (0, 1 ou 2)
   const suivante = couches >= 1 ? capsules[(index + 1) % n] : null;
   const apresSuivante = couches >= 2 ? capsules[(index + 2) % n] : null;
+  const precedente = n > 1 ? capsules[(index - 1 + n) % n] : null;
 
   // Une carte derrière : plus petite et plus haute, elle grandit pendant qu'on glisse
   const styleDerriere = (rang) => ({
@@ -80,34 +105,42 @@ export default function PileCartes({ capsules, largeur, flou, maintenant, index,
   });
 
   const props = { largeur, flou, maintenant, pile: false };
+  const haut = DECALAGE * couches * 2;
 
   return (
-    <View style={{ width: largeur, paddingTop: DECALAGE * couches * 2 }}>
+    <View style={{ width: largeur, paddingTop: haut }} {...glisse.panHandlers}>
       {/* Les capsules suivantes, derrière (la plus lointaine d'abord) */}
       {apresSuivante && (
-        <Animated.View pointerEvents="none" style={[styles.derriere, { top: DECALAGE * couches * 2 }, styleDerriere(2)]}>
+        <Animated.View pointerEvents="none" style={[styles.absolu, { top: haut }, styleDerriere(2)]}>
           <CarteProchaine capsule={apresSuivante} {...props} />
         </Animated.View>
       )}
       {suivante && (
-        <Animated.View pointerEvents="none" style={[styles.derriere, { top: DECALAGE * couches * 2 }, styleDerriere(1)]}>
+        <Animated.View pointerEvents="none" style={[styles.absolu, { top: haut }, styleDerriere(1)]}>
           <CarteProchaine capsule={suivante} {...props} />
         </Animated.View>
       )}
 
-      {/* La capsule du dessus, qu'on fait glisser */}
-      <Animated.View
-        {...glisse.panHandlers}
-        style={{ transform: [{ translateX: x }, { rotate: rotation }] }}
-      >
+      {/* La capsule du dessus */}
+      <Animated.View style={{ transform: [{ translateX: xDessus }, { rotate: rotationDessus }] }}>
         <CarteProchaine capsule={capsules[index]} {...props} />
       </Animated.View>
+
+      {/* La capsule précédente, qui revient par la gauche par-dessus tout */}
+      {precedente && (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.absolu, { top: haut, transform: [{ translateX: xPrecedente }, { rotate: rotationPrecedente }] }]}
+        >
+          <CarteProchaine capsule={precedente} {...props} />
+        </Animated.View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  derriere: {
+  absolu: {
     position: 'absolute',
     left: 0,
     right: 0,

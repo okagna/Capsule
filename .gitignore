@@ -31,7 +31,8 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files (clés Supabase, etc.)
+.env
 .env*.local
 
 # typescript

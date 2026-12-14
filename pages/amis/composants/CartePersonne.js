@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View, Pressable, Image, ImageBackground, Alert } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Image, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import ImageFond from '../../../composants/ImageFond';
 
-export default function CartePersonne({ personne }) {
+export default function CartePersonne({ personne, flou = true }) {
   const onPressCarte = () => {
     if (personne.ouverte) {
       Alert.alert(personne.nom, 'Sa capsule est ouverte ! (la lecture arrive bientôt)');
@@ -27,18 +28,19 @@ export default function CartePersonne({ personne }) {
         </View>
       </View>
 
-      {/* Miniature de la capsule, avec ▶ si elle est ouverte */}
-      <ImageBackground
-        source={{ uri: personne.miniature }}
+      {/* Miniature de la capsule : floutée tant qu'elle est scellée, avec ▶ si elle est ouverte */}
+      <ImageFond
+        uri={personne.miniature}
         style={styles.miniature}
-        imageStyle={{ borderRadius: 16 }}
+        rayon={16}
+        flou={!personne.ouverte && flou ? 12 : 0}
       >
         {personne.ouverte && (
           <View style={styles.play}>
             <Ionicons name="play" size={18} color="#fff" />
           </View>
         )}
-      </ImageBackground>
+      </ImageFond>
     </Pressable>
   );
 }

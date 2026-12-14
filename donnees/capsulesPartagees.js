@@ -42,4 +42,35 @@ export const CAPSULES_PARTAGEES = [
     creation: maintenant - 3 * HEURE,
     ouverture: maintenant + 7 * JOUR,
   },
+  // Quelques nouveaux amis qui ont aussi une capsule en attente
+  {
+    id: '5', nom: 'Inès', photo: 'https://i.pravatar.cc/150?img=5',
+    miniature: 'https://picsum.photos/seed/plage/400/400',
+    media: { type: 'photo' }, creation: maintenant - JOUR, ouverture: maintenant + 3 * JOUR,
+  },
+  {
+    id: '6', nom: 'Malik', photo: 'https://i.pravatar.cc/150?img=13',
+    miniature: 'https://picsum.photos/seed/foret/400/400',
+    media: { type: 'video', duree: 31000 }, creation: maintenant - 2 * JOUR, ouverture: maintenant + 10 * JOUR,
+  },
+  {
+    id: '9', nom: 'Sarah', photo: 'https://i.pravatar.cc/150?img=16',
+    miniature: 'https://picsum.photos/seed/montagne/400/400',
+    media: { type: 'photo' }, creation: maintenant - 5 * HEURE, ouverture: maintenant + 30 * HEURE,
+  },
+  {
+    id: '11', nom: 'Léa', photo: 'https://i.pravatar.cc/150?img=20',
+    miniature: 'https://picsum.photos/seed/lac/400/400',
+    media: { type: 'photo' }, creation: maintenant - 4 * JOUR, ouverture: maintenant + 14 * JOUR,
+  },
+  {
+    id: '14', nom: 'Hugo', photo: 'https://i.pravatar.cc/150?img=51',
+    miniature: 'https://picsum.photos/seed/route/400/400',
+    media: { type: 'video', duree: 58000 }, creation: maintenant - 3 * JOUR, ouverture: maintenant + 21 * JOUR,
+  },
+  {
+    id: '17', nom: 'Jade', photo: 'https://i.pravatar.cc/150?img=29',
+    miniature: 'https://picsum.photos/seed/fleurs/400/400',
+    media: { type: 'photo' }, creation: maintenant - 6 * HEURE, ouverture: maintenant - 2 * HEURE,
+  },
 ];
