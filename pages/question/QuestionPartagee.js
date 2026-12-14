@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { StyleSheet, Text, View, Pressable, Image, ScrollView, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Verre from '../../composants/Verre';
-import { AMIS } from '../../donnees/amis';
+import { useDonnees } from '../../utils/donnees';
 import { tempsRestant, formaterDate, formaterHeure } from '../../utils/dates';
 
 // La question de la semaine, partagée avec tous tes amis
 export default function QuestionPartagee({ sujet, onRetour }) {
   const [jaiRepondu, setJaiRepondu] = useState(false);
+  const { amis: AMIS } = useDonnees();
 
   const total = AMIS.length + 1; // tes amis + toi
   const reponses = sujet.ontRepondu.length + (jaiRepondu ? 1 : 0);

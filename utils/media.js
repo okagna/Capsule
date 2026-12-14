@@ -5,7 +5,7 @@ const IMAGE_PAR_DEFAUT = 'https://picsum.photos/seed/coucher/400/400';
 // L'image à afficher en miniature pour une capsule
 // (la photo choisie, ou une image de remplacement pour les vidéos / anciennes capsules)
 export function miniatureDe(capsule) {
-  if (capsule.media && capsule.media.type === 'image') {
+  if (capsule.media && capsule.media.type === 'image' && capsule.media.uri) {
     return capsule.media.uri;
   }
   return IMAGE_PAR_DEFAUT;

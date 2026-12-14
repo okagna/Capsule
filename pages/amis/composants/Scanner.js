@@ -2,18 +2,20 @@ import { useState } from 'react';
 import { StyleSheet, Text, View, Pressable, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { AMIS } from '../../../donnees/amis';
-import { MON_PROFIL, lireQRCode } from '../../../donnees/profil';
+import { lireQRCode } from '../../../donnees/profil';
+import { supabase } from '../../../utils/supabase';
+import { useDonnees } from '../../../utils/donnees';
 
 // Écran caméra qui lit le QR code d'un ami
-export default function Scanner({ onRetour, onMonQRCode }) {
+export default function Scanner({ moi, onRetour, onMonQRCode }) {
   const [permission, demanderPermission] = useCameraPermissions();
   // Une fois un code lu, on arrête de scanner (sinon la caméra le lit 30 fois par seconde)
   const [enPause, setEnPause] = useState(false);
+  const { recharger } = useDonnees();
 
   const reprendre = () => setEnPause(false);
 
-  const codeLu = ({ data }) => {
+  const codeLu = async ({ data }) => {
     setEnPause(true);
     const id = lireQRCode(data);
 
@@ -21,23 +23,68 @@ export default function Scanner({ onRetour, onMonQRCode }) {
       Alert.alert('Code inconnu', 'Ce QR code ne vient pas de Capsule.', [{ text: 'OK', onPress: reprendre }]);
       return;
     }
-    if (id === MON_PROFIL.id) {
+    if (id === moi.id) {
       Alert.alert('C’est toi 😄', 'Fais scanner ce code à un ami plutôt.', [{ text: 'OK', onPress: reprendre }]);
       return;
     }
-    const ami = AMIS.find((a) => a.id === id);
-    if (ami) {
-      Alert.alert('Déjà ami', `${ami.nom} fait déjà partie de tes amis.`, [{ text: 'OK', onPress: reprendre }]);
+
+    // 1. La personne existe-t-elle ?
+    const { data: personne } = await supabase.from('profils').select('id, pseudo').eq('id', id).maybeSingle();
+    if (!personne) {
+      Alert.alert('Profil introuvable', 'Ce compte n’existe plus.', [{ text: 'OK', onPress: reprendre }]);
       return;
     }
-    // Pas encore de serveur : on fait semblant d'envoyer la demande
-    Alert.alert('Ajouter cette personne ?', 'Une demande d’ami lui sera envoyée.', [
+
+    // 2. Y a-t-il déjà un lien entre nous (dans un sens ou dans l'autre) ?
+    const { data: lien } = await supabase
+      .from('amities')
+      .select('id, statut, demandeur_id')
+      .or(`and(demandeur_id.eq.${moi.id},ami_id.eq.${id}),and(demandeur_id.eq.${id},ami_id.eq.${moi.id})`)
+      .maybeSingle();
+
+    if (lien && lien.statut === 'acceptee') {
+      Alert.alert('Déjà ami', `@${personne.pseudo} fait déjà partie de tes amis.`, [{ text: 'OK', onPress: reprendre }]);
+      return;
+    }
+    if (lien && lien.demandeur_id === moi.id) {
+      Alert.alert('Déjà demandé', `Ta demande à @${personne.pseudo} attend sa réponse.`, [{ text: 'OK', onPress: reprendre }]);
+      return;
+    }
+    if (lien) {
+      // C'est elle qui m'avait demandé : scanner son code = accepter
+      Alert.alert('Accepter ?', `@${personne.pseudo} t’a déjà envoyé une demande.`, [
+        { text: 'Plus tard', style: 'cancel', onPress: reprendre },
+        {
+          text: 'Accepter',
+          onPress: async () => {
+            const { error } = await supabase.from('amities').update({ statut: 'acceptee' }).eq('id', lien.id);
+            if (error) Alert.alert('Oups', error.message, [{ text: 'OK', onPress: reprendre }]);
+            else {
+              recharger();
+              Alert.alert('C’est fait 🎉', `Toi et @${personne.pseudo} êtes amis.`, [{ text: 'OK', onPress: onRetour }]);
+            }
+          },
+        },
+      ]);
+      return;
+    }
+
+    // 3. Aucun lien : on envoie une demande d'ami
+    Alert.alert('Ajouter cette personne ?', `Une demande d’ami sera envoyée à @${personne.pseudo}.`, [
       { text: 'Annuler', style: 'cancel', onPress: reprendre },
       {
         text: 'Envoyer',
-        onPress: () => Alert.alert('Demande envoyée', 'Elle apparaîtra quand la personne aura accepté.', [
-          { text: 'OK', onPress: onRetour },
-        ]),
+        onPress: async () => {
+          const { error } = await supabase.from('amities').insert({ demandeur_id: moi.id, ami_id: id });
+          if (error) {
+            Alert.alert('Oups', error.message, [{ text: 'OK', onPress: reprendre }]);
+            return;
+          }
+          recharger();
+          Alert.alert('Demande envoyée', 'Elle apparaîtra quand la personne aura accepté.', [
+            { text: 'OK', onPress: onRetour },
+          ]);
+        },
       },
     ]);
   };

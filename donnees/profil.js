@@ -1,11 +1,4 @@
-// Ton profil (fausses données tant qu'il n'y a pas d'inscription)
-export const MON_PROFIL = {
-  id: 'moi',
-  nom: 'Ton nom',
-  pseudo: 'ton.pseudo',
-  photo: null, // null = icône par défaut
-  bio: 'Des souvenirs à ouvrir plus tard ⏳',
-};
+// Les QR codes Capsule (le profil lui-même vient de la base Supabase)
 
 // Ce que contient un QR code Capsule : "capsule://ami/<identifiant>"
 const PREFIXE = 'capsule://ami/';

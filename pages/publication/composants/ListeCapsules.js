@@ -2,10 +2,11 @@ import { StyleSheet, Text, View, ScrollView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { miniatureDe } from '../../../utils/media';
 import { estOuverte } from '../../../utils/dates';
-import { nomsDestinataires } from '../../../donnees/amis';
+import { useDonnees } from '../../../utils/donnees';
 import ImageFond from '../../../composants/ImageFond';
 
 export default function ListeCapsules({ capsules, onRetour, flou = true, onOuvrir }) {
+  const { nomsDestinataires } = useDonnees();
   return (
     <View style={styles.container}>
       {/* Retour */}

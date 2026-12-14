@@ -4,12 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import PileCartes from './composants/PileCartes';
 import QuestionDuMoment from './composants/QuestionDuMoment';
 import Verre from '../../composants/Verre';
-import { CAPSULES_PARTAGEES } from '../../donnees/capsulesPartagees';
+import { useDonnees } from '../../utils/donnees';
 import { QUESTION_ACTIVE } from '../../config';
 
 export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onOuvrirReglages, onOuvrirProfil, flou }) {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
+  const { capsulesAmis } = useDonnees();
 
   // L'heure actuelle, mise à jour toutes les 30 secondes
   // pour que le compte à rebours avance tout seul
@@ -22,7 +23,7 @@ export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onO
   const largeurCarte = width - 80;
 
   // Capsules des gens que tu suis, encore fermées, de la plus proche à la plus lointaine
-  const aVenir = CAPSULES_PARTAGEES
+  const aVenir = capsulesAmis
     .filter((c) => c.ouverture > maintenant)
     .sort((a, b) => a.ouverture - b.ouverture);
 

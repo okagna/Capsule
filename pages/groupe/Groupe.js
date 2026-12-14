@@ -1,30 +1,50 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, Pressable, ScrollView, Image, Alert } from 'react-native';
+import { StyleSheet, Text, View, Pressable, ScrollView, Image, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
 import { tempsRestant, formaterDate } from '../../utils/dates';
+import { useDonnees } from '../../utils/donnees';
 
-export default function Groupe({ groupe, onRetour }) {
+export default function Groupe({ groupe, onRetour, onRepondre }) {
   const [onglet, setOnglet] = useState('sujet'); // 'sujet' ou 'historique'
-  const [jaiDepose, setJaiDepose] = useState(false);
+  const { creerSujet } = useDonnees();
 
+  const sujet = groupe.sujet; // null s'il n'y a pas de sujet en cours
   const total = groupe.membres.length;
-  const deposees = groupe.sujet.deposees + (jaiDepose ? 1 : 0);
+  const jaiDepose = sujet ? sujet.jaiDepose : false;
+  const deposees = sujet ? sujet.deposees : 0;
 
+  // Toucher la capsule : on ouvre l'écran de création pour répondre au sujet
   const deposer = () => {
     if (jaiDepose) {
       Alert.alert('Déjà déposée', 'Ta capsule attend la révélation avec celles du groupe.');
       return;
     }
-    Alert.alert(
-      'Déposer ta capsule ?',
-      `Elle répondra à « ${groupe.sujet.question} » et se révélera en même temps que celles du groupe.`,
-      [
+    onRepondre(sujet);
+  };
+
+  // Pas de sujet en cours : n'importe quel membre peut en lancer un
+  const lancerSujet = () => {
+    const creer = async (question) => {
+      try {
+        await creerSujet(groupe.id, (question || '').trim());
+      } catch (e) {
+        Alert.alert('Oups', e.message);
+      }
+    };
+    if (Platform.OS === 'ios') {
+      Alert.prompt('Nouveau sujet', 'Tout le monde y répond avec une capsule. Révélation dans 7 jours.', [
         { text: 'Annuler', style: 'cancel' },
-        { text: 'Déposer', onPress: () => setJaiDepose(true) },
-      ]
-    );
+        { text: 'Lancer', onPress: creer },
+      ]);
+    } else {
+      // Alert.prompt n'existe pas sur Android : on lance le sujet par défaut
+      Alert.alert('Nouveau sujet', '« Une photo de ta semaine » · révélation dans 7 jours.', [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Lancer', onPress: () => creer('') },
+      ]);
+    }
   };
 
   const options = () => {
@@ -49,7 +69,11 @@ export default function Groupe({ groupe, onRetour }) {
         </View>
 
         {/* Bannière + icône du groupe */}
-        <ImageFond uri={groupe.image} style={styles.banniere} rayon={30} />
+        {groupe.image ? (
+          <ImageFond uri={groupe.image} style={styles.banniere} rayon={30} />
+        ) : (
+          <View style={[styles.banniere, styles.banniereVide]} />
+        )}
         <Verre rayon={44} style={styles.iconeGroupe}>
           <Ionicons name="people" size={40} color="#7D4CF0" />
         </Verre>
@@ -76,7 +100,16 @@ export default function Groupe({ groupe, onRetour }) {
           })}
         </Verre>
 
-        {onglet === 'sujet' ? (
+        {onglet === 'sujet' && !sujet ? (
+          // Aucun sujet en cours
+          <Verre rayon={28} style={[styles.carte, { alignItems: 'center', gap: 12, paddingVertical: 24 }]}>
+            <Ionicons name="sparkles-outline" size={32} color="#7D4CF0" />
+            <Text style={styles.question}>Aucun sujet en cours</Text>
+            <Pressable onPress={lancerSujet} hitSlop={10}>
+              <Text style={styles.lancer}>Lancer un nouveau sujet</Text>
+            </Pressable>
+          </Verre>
+        ) : onglet === 'sujet' ? (
           <>
             {/* Le sujet en cours */}
             <Verre rayon={28} style={styles.carte}>
@@ -86,7 +119,7 @@ export default function Groupe({ groupe, onRetour }) {
               >
                 <Ionicons name="sparkles" size={28} color="#7D4CF0" />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.question}>{groupe.sujet.question}</Text>
+                  <Text style={styles.question}>{sujet.question}</Text>
                   <Text style={styles.detail}>{deposees}/{total} capsules déposées</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={22} color="#3B3858" />
@@ -97,7 +130,7 @@ export default function Groupe({ groupe, onRetour }) {
               <View style={styles.ligne}>
                 <Ionicons name="calendar-outline" size={24} color="#3B3858" />
                 <Text style={styles.revelation}>
-                  Révélation {tempsRestant(groupe.sujet.revelation).toLowerCase()}
+                  Révélation {tempsRestant(sujet.revelation).toLowerCase()}
                 </Text>
               </View>
             </Verre>
@@ -115,6 +148,9 @@ export default function Groupe({ groupe, onRetour }) {
         ) : (
           // Les anciens sujets du groupe
           <View style={{ gap: 12 }}>
+            {groupe.historique.length === 0 && (
+              <Text style={styles.detail}>Aucun sujet révélé pour l’instant.</Text>
+            )}
             {groupe.historique.map((h) => (
               <Pressable key={h.id} onPress={() => Alert.alert(h.question, 'La galerie des réponses arrive bientôt.')}>
                 <Verre rayon={24} style={[styles.carte, styles.ligne]}>
@@ -227,6 +263,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     color: '#3B3858',
+  },
+  banniereVide: {
+    borderRadius: 30,
+    backgroundColor: '#D9D0FA',
+  },
+  lancer: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#5B3FD9',
   },
   zoneDepot: {
     marginTop: 6,

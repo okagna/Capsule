@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import {
   StyleSheet, Text, View, Pressable, ScrollView, Image, TextInput,
-  KeyboardAvoidingView, Platform, Alert, Keyboard,
+  KeyboardAvoidingView, Platform, Alert, Keyboard, ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
 import ChoixAmis from '../publication/composants/ChoixAmis';
-import { AMIS } from '../../donnees/amis';
+import { useDonnees } from '../../utils/donnees';
 
 // Écran pour créer un groupe : photo, nom, membres, premier sujet
 export default function CreerGroupe({ onCreer, onRetour }) {
@@ -17,6 +17,8 @@ export default function CreerGroupe({ onCreer, onRetour }) {
   const [membres, setMembres] = useState([]); // identifiants des amis cochés
   const [question, setQuestion] = useState('');
   const [choixOuvert, setChoixOuvert] = useState(false);
+  const [enCours, setEnCours] = useState(false); // création en cours (envoi au serveur)
+  const { amis } = useDonnees();
 
   // On peut créer seulement s'il y a un nom et au moins 1 ami
   const pret = nom.trim().length > 0 && membres.length > 0;
@@ -36,14 +38,20 @@ export default function CreerGroupe({ onCreer, onRetour }) {
     if (!resultat.canceled) setPhoto(resultat.assets[0].uri);
   };
 
-  const creer = () => {
-    if (!pret) return;
+  const creer = async () => {
+    if (!pret || enCours) return;
     Keyboard.dismiss();
-    onCreer({ nom: nom.trim(), image: photo, membres, question: question.trim() });
+    setEnCours(true);
+    try {
+      await onCreer({ nom: nom.trim(), image: photo, membres, question: question.trim() });
+    } catch (e) {
+      Alert.alert('Création impossible', e.message);
+      setEnCours(false);
+    }
   };
 
   // Les amis cochés (pour afficher leurs photos)
-  const amisChoisis = AMIS.filter((a) => membres.includes(a.id));
+  const amisChoisis = amis.filter((a) => membres.includes(a.id));
 
   return (
     <View style={styles.container}>
@@ -97,7 +105,7 @@ export default function CreerGroupe({ onCreer, onRetour }) {
               ) : (
                 <View style={styles.avatars}>
                   {amisChoisis.slice(0, 6).map((a, i) => (
-                    <Image key={a.id} source={{ uri: a.photo }} style={[styles.avatar, { marginLeft: i === 0 ? 0 : -10 }]} />
+                    <Image key={a.id} source={a.photo ? { uri: a.photo } : undefined} style={[styles.avatar, { marginLeft: i === 0 ? 0 : -10 }]} />
                   ))}
                   <Text style={styles.nbMembres}>
                     {amisChoisis.length} ami{amisChoisis.length > 1 ? 's' : ''} + toi
@@ -126,11 +134,17 @@ export default function CreerGroupe({ onCreer, onRetour }) {
           {/* Créer */}
           <Pressable
             onPress={creer}
-            disabled={!pret}
-            style={({ pressed }) => [styles.bouton, !pret && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.97 }] }]}
+            disabled={!pret || enCours}
+            style={({ pressed }) => [styles.bouton, (!pret || enCours) && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.97 }] }]}
           >
-            <Ionicons name="people" size={22} color="#fff" />
-            <Text style={styles.texteBouton}>Créer le groupe</Text>
+            {enCours ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="people" size={22} color="#fff" />
+                <Text style={styles.texteBouton}>Créer le groupe</Text>
+              </>
+            )}
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

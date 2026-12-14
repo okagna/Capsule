@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View } from 'react-native';
 import Accueil from './pages/accueil/Accueil';
 import Amis from './pages/amis/Amis';
@@ -12,17 +12,86 @@ import CreerGroupe from './pages/groupe/CreerGroupe';
 import Profil from './pages/profil/Profil';
 import MonQRCode from './pages/amis/composants/MonQRCode';
 import Scanner from './pages/amis/composants/Scanner';
-import { GROUPES } from './donnees/groupes';
 import QuestionPartagee from './pages/question/QuestionPartagee';
 import { questionDeLaSemaine } from './donnees/questions';
-import { calculerOuverture } from './utils/dates';
 import { QUESTION_ACTIVE } from './config';
+import { supabase } from './utils/supabase';
+import { DonneesProvider, useDonnees } from './utils/donnees';
+import Connexion from './pages/connexion/Connexion';
 
+// App : l'intro, puis la connexion, puis les écrans (avec les données de la base)
 export default function App() {
-  const [onglet, setOnglet] = useState('capsules');
   const [introFinie, setIntroFinie] = useState(false); // l'écran d'ouverture est-il terminé ?
+
+  // La session de l'utilisateur connecté :
+  // undefined = on ne sait pas encore, null = personne de connecté
+  const [session, setSession] = useState(undefined);
+  const [monProfil, setMonProfil] = useState(null); // { pseudo, photo } venant de la table profils
+
+  useEffect(() => {
+    // 1. Au démarrage : y a-t-il déjà quelqu'un de connecté sur ce téléphone ?
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+
+    // 2. Ensuite : on écoute les connexions / déconnexions
+    const { data } = supabase.auth.onAuthStateChange((_evenement, nouvelleSession) => {
+      setSession(nouvelleSession);
+    });
+
+    // 3. Quand App disparaît, on arrête d'écouter
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  // Dès qu'on connaît l'utilisateur, on va chercher son profil (pseudo, photo)
+  const idUtilisateur = session?.user?.id;
+  useEffect(() => {
+    if (!idUtilisateur) {
+      setMonProfil(null);
+      return;
+    }
+    supabase
+      .from('profils')
+      .select('pseudo, photo')
+      .eq('id', idUtilisateur)
+      .single()
+      .then(({ data, error }) => {
+        if (error) console.warn('Profil introuvable :', error.message);
+        else setMonProfil(data);
+      });
+  }, [idUtilisateur]);
+
+  // Au lancement : l'écran d'ouverture d'abord
+  if (!introFinie) {
+    return <Ouverture onFin={() => setIntroFinie(true)} />;
+  }
+
+  // On attend de savoir si quelqu'un est connecté (en général c'est déjà fini après l'intro)
+  if (session === undefined) {
+    return <View style={{ flex: 1, backgroundColor: '#EEEAFB' }} />;
+  }
+
+  // Personne de connecté : écran de connexion
+  if (!session) {
+    return <Connexion />;
+  }
+
+  // Moi = l'utilisateur connecté (id du compte + pseudo et photo de la table profils)
+  const moi = { id: session.user.id, pseudo: monProfil?.pseudo || '…', photo: monProfil?.photo || null };
+
+  // key : si on change de compte, tout repart de zéro
+  return (
+    <DonneesProvider key={moi.id} moi={moi}>
+      <Ecrans moi={moi} email={session.user.email} monProfil={monProfil} />
+    </DonneesProvider>
+  );
+}
+
+// Les écrans de l'appli, une fois connecté
+function Ecrans({ moi, email, monProfil }) {
+  const { groupes, mesCapsules, creerCapsule, creerGroupe } = useDonnees();
+
+  const [onglet, setOnglet] = useState('capsules');
   const [groupeOuvert, setGroupeOuvert] = useState(null); // identifiant du groupe affiché
-  const [groupes, setGroupes] = useState(GROUPES); // la liste des groupes (on peut en ajouter)
+  const [sujetCible, setSujetCible] = useState(null); // sujet de groupe auquel on répond (ou null)
   const [retourQR, setRetourQR] = useState('ajouterAmis'); // où revenir en quittant le QR code ou le scanner
 
   // Ouvre le QR code ou le scanner en retenant d'où on vient
@@ -31,27 +100,7 @@ export default function App() {
     setOnglet(ecran);
   };
 
-  // La liste des capsules (fausses données de départ)
-  // Chaque capsule retient sa durée ET sa vraie date d'ouverture
-  const [capsules, setCapsules] = useState([
-    { id: '1', duree: '48 h', ouverture: calculerOuverture('48 h') },
-    { id: '2', duree: '7 j', ouverture: calculerOuverture('7 j') },
-    { id: '3', duree: '1 mois', ouverture: calculerOuverture('1 mois') },
-    // Une lettre écrite il y a un an et ouverte depuis 1 h, pour tester l'ouverture
-    {
-      id: '4',
-      duree: '1 an',
-      creation: Date.now() - 365 * 24 * 60 * 60 * 1000,
-      ouverture: Date.now() - 60 * 60 * 1000,
-      media: {
-        type: 'lettre',
-        pour: 'Moi',
-        texte: "Cher moi du futur,\n\nJ'espère que tu as tenu tes promesses et que tes projets ont avancé. Tu te souviens de cet hiver où tu codais la nuit ?\n\nSois fier du chemin parcouru, et continue.",
-      },
-    },
-  ]);
-
-  // Les réglages de l'appli (pour l'instant gardés en mémoire)
+  // Les réglages de l'appli (pour l'instant gardés en mémoire sur le téléphone)
   const [reglages, setReglages] = useState({
     dureeParDefaut: '48 h',
     flou: true,
@@ -67,116 +116,90 @@ export default function App() {
     setReglages({ ...reglages, [cle]: valeur });
   };
 
-  // Appelée quand on valide une nouvelle capsule
-  const ajouterCapsule = (duree, media) => {
-    const nouvelle = {
-      id: Date.now().toString(),
-      duree,
-      creation: Date.now(),
-      ouverture: calculerOuverture(duree),
-      media: media
-        ? {
-            uri: media.uri,
-            type: media.type,
-            texte: media.texte,
-            pour: media.pour,
-            destinataires: media.destinataires || [],
-            visibilite: media.visibilite,
-            sujet: media.sujet,
-          }
-        : null,
-    };
-    setCapsules([nouvelle, ...capsules]);
-  };
-
-  // Appelée quand on crée un groupe : on l'ajoute en haut de la liste puis on l'ouvre
-  const ajouterGroupe = ({ nom, image, membres, question }) => {
-    const nouveau = {
-      id: 'g' + Date.now(),
-      nom,
-      image: image || `https://picsum.photos/seed/${encodeURIComponent(nom)}/800/500`,
-      membres: [...membres, 'moi'],
-      sujet: {
-        question: question || 'Une photo de ta semaine',
-        deposees: 0,
-        revelation: Date.now() + 7 * 24 * 60 * 60 * 1000,
-      },
-      historique: [],
-    };
-    setGroupes([nouveau, ...groupes]);
-    setGroupeOuvert(nouveau.id);
+  // Créer un groupe puis l'ouvrir
+  const ajouterGroupe = async (infos) => {
+    const id = await creerGroupe(infos);
+    setGroupeOuvert(id);
     setOnglet('groupe');
   };
 
-  // Au lancement : l'écran d'ouverture d'abord
-  if (!introFinie) {
-    return <Ouverture onFin={() => setIntroFinie(true)} />;
-  }
+  // Répondre au sujet d'un groupe : on ouvre l'écran de création avec ce sujet
+  const repondreAuSujet = (sujet) => {
+    setSujetCible(sujet);
+    setOnglet('creer');
+  };
+
+  // Quitter l'écran de création : on oublie le sujet de groupe
+  const changerOnglet = (nouvel) => {
+    if (nouvel !== 'creer') setSujetCible(null);
+    setOnglet(nouvel);
+  };
 
   return (
     <View style={{ flex: 1 }}>
       {onglet === 'capsules' && (
         <Accueil
-          capsules={capsules}
-          onOuvrirAmis={() => setOnglet('amis')}
-          onCreer={() => setOnglet('creer')}
-          onRepondreQuestion={() => setOnglet('question')}
-          onOuvrirReglages={() => setOnglet('reglages')}
-          onOuvrirProfil={() => setOnglet('profil')}
+          onOuvrirAmis={() => changerOnglet('amis')}
+          onCreer={() => changerOnglet('creer')}
+          onRepondreQuestion={() => changerOnglet('question')}
+          onOuvrirReglages={() => changerOnglet('reglages')}
+          onOuvrirProfil={() => changerOnglet('profil')}
           flou={reglages.flou}
         />
       )}
       {onglet === 'amis' && (
         <Amis
-          groupes={groupes}
           flou={reglages.flou}
-          onCreerGroupe={() => setOnglet('creerGroupe')}
-          onAjouter={() => setOnglet('ajouterAmis')}
+          onCreerGroupe={() => changerOnglet('creerGroupe')}
+          onAjouter={() => changerOnglet('ajouterAmis')}
           onOuvrirGroupe={(id) => {
             setGroupeOuvert(id);
-            setOnglet('groupe');
+            changerOnglet('groupe');
           }}
         />
       )}
       {QUESTION_ACTIVE && onglet === 'question' && (
-        <QuestionPartagee sujet={questionDeLaSemaine()} onRetour={() => setOnglet('capsules')} />
+        <QuestionPartagee sujet={questionDeLaSemaine()} onRetour={() => changerOnglet('capsules')} />
       )}
-      {onglet === 'groupe' && (
+      {onglet === 'groupe' && groupes.find((g) => g.id === groupeOuvert) && (
         <Groupe
-          groupe={groupes.find((g) => g.id === groupeOuvert) || groupes[0]}
-          onRetour={() => setOnglet('amis')}
+          groupe={groupes.find((g) => g.id === groupeOuvert)}
+          onRepondre={repondreAuSujet}
+          onRetour={() => changerOnglet('amis')}
         />
       )}
       {onglet === 'creerGroupe' && (
-        <CreerGroupe onCreer={ajouterGroupe} onRetour={() => setOnglet('amis')} />
+        <CreerGroupe onCreer={ajouterGroupe} onRetour={() => changerOnglet('amis')} />
       )}
       {onglet === 'ajouterAmis' && (
         <AjouterAmis
-          onRetour={() => setOnglet('amis')}
+          onRetour={() => changerOnglet('amis')}
           onScanner={() => ouvrirQR('scanner')}
           onMonQRCode={() => ouvrirQR('monQR')}
         />
       )}
       {onglet === 'profil' && (
         <Profil
-          capsules={capsules}
-          groupes={groupes}
+          moi={moi}
           flou={reglages.flou}
-          onRetour={() => setOnglet('capsules')}
-          onOuvrirReglages={() => setOnglet('reglages')}
+          onRetour={() => changerOnglet('capsules')}
+          onOuvrirReglages={() => changerOnglet('reglages')}
           onMonQRCode={() => ouvrirQR('monQR')}
         />
       )}
       {onglet === 'monQR' && (
-        <MonQRCode onRetour={() => setOnglet(retourQR)} onScanner={() => ouvrirQR('scanner')} />
+        <MonQRCode moi={moi} onRetour={() => changerOnglet(retourQR)} onScanner={() => ouvrirQR('scanner')} />
       )}
       {onglet === 'scanner' && (
-        <Scanner onRetour={() => setOnglet(retourQR)} onMonQRCode={() => ouvrirQR('monQR')} />
+        <Scanner moi={moi} onRetour={() => changerOnglet(retourQR)} onMonQRCode={() => ouvrirQR('monQR')} />
       )}
       {onglet === 'creer' && (
         <Publication
-          capsules={capsules}
-          onAjouter={ajouterCapsule}
+          key={sujetCible ? sujetCible.id : 'libre'}
+          capsules={mesCapsules}
+          onAjouter={creerCapsule}
+          sujet={sujetCible}
+          onFinSujet={() => changerOnglet('groupe')}
           dureeParDefaut={reglages.dureeParDefaut}
           flou={reglages.flou}
         />
@@ -184,14 +207,16 @@ export default function App() {
       {onglet === 'reglages' && (
         <Parametres
           reglages={reglages}
+          profil={monProfil}
+          email={email}
           onChanger={changerReglage}
-          onRetour={() => setOnglet('capsules')}
+          onRetour={() => changerOnglet('capsules')}
         />
       )}
 
       {/* Pas de barre sur l'accueil (il a son bouton), ni sur "Ajouter des amis", les réglages ou un groupe */}
       {!['capsules', 'ajouterAmis', 'reglages', 'groupe', 'question', 'creerGroupe', 'profil', 'monQR', 'scanner'].includes(onglet) && (
-        <BarreNav actif={onglet} onChange={setOnglet} />
+        <BarreNav actif={onglet} onChange={changerOnglet} />
       )}
     </View>
   );

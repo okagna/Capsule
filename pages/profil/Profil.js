@@ -2,20 +2,22 @@ import { StyleSheet, Text, View, Pressable, ScrollView, Image, Alert, useWindowD
 import { Ionicons } from '@expo/vector-icons';
 import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
-import { MON_PROFIL } from '../../donnees/profil';
-import { AMIS } from '../../donnees/amis';
+import { useDonnees } from '../../utils/donnees';
 import { estOuverte, tempsRestant } from '../../utils/dates';
 
-export default function Profil({ capsules, groupes, flou, onRetour, onOuvrirReglages, onMonQRCode }) {
+export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRCode }) {
   const { width } = useWindowDimensions();
-  const profil = MON_PROFIL;
+  const profil = moi;
+
+  // Tout vient de la base : mes capsules, mes amis, mes groupes
+  const { mesCapsules: capsules, amis, groupes } = useDonnees();
 
   // 3 cases par ligne : (largeur de l'écran - marges - espaces) / 3
   const taille = (width - 40 - 2 * 8) / 3;
 
   const statistiques = [
     { label: 'Capsules', valeur: capsules.length },
-    { label: 'Amis', valeur: AMIS.length },
+    { label: 'Amis', valeur: amis.length },
     { label: 'Groupes', valeur: groupes.length },
   ];
 
@@ -41,9 +43,7 @@ export default function Profil({ capsules, groupes, flou, onRetour, onOuvrirRegl
               <Ionicons name="person" size={56} color="#7D4CF0" />
             )}
           </Verre>
-          <Text style={styles.nom}>{profil.nom}</Text>
-          <Text style={styles.pseudo}>@{profil.pseudo}</Text>
-          {profil.bio ? <Text style={styles.bio}>{profil.bio}</Text> : null}
+          <Text style={styles.nom}>{profil.pseudo}</Text>
         </View>
 
         {/* Chiffres */}

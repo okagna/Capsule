@@ -13,7 +13,7 @@ export default function CartePersonne({ personne, flou = true }) {
 
   return (
     <Pressable onPress={onPressCarte} style={({ pressed }) => [styles.carte, pressed && styles.appui]}>
-      <Image source={{ uri: personne.photo }} style={styles.photo} />
+      <Image source={personne.photo ? { uri: personne.photo } : undefined} style={styles.photo} />
 
       <View style={styles.infos}>
         <Text style={styles.nom}>{personne.nom}</Text>

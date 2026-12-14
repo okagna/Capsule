@@ -4,15 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import CartePersonne from './composants/CartePersonne';
 import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
-import { CAPSULES_PARTAGEES } from '../../donnees/capsulesPartagees';
+import { useDonnees } from '../../utils/donnees';
 import { estOuverte, tempsRestant } from '../../utils/dates';
 
-export default function Amis({ groupes, onAjouter, onOuvrirGroupe, onCreerGroupe, flou = true }) {
+export default function Amis({ onAjouter, onOuvrirGroupe, onCreerGroupe, flou = true }) {
+  const { capsulesAmis, groupes, demandesRecues } = useDonnees();
   // Quelle section est affichée : 'capsules' ou 'groupes'
   const [section, setSection] = useState('capsules');
 
   // On calcule le statut de chaque capsule à partir de sa date d'ouverture
-  const personnes = [...CAPSULES_PARTAGEES]
+  const personnes = [...capsulesAmis]
     .sort((a, b) => a.ouverture - b.ouverture)
     .map((c) => {
       const ouverte = estOuverte(c.ouverture);
@@ -59,6 +60,20 @@ export default function Amis({ groupes, onAjouter, onOuvrirGroupe, onCreerGroupe
 
         {section === 'capsules' && (
           <View style={styles.liste}>
+            {/* Des demandes d'amis en attente : on le signale */}
+            {demandesRecues.length > 0 && (
+              <Pressable onPress={onAjouter} style={({ pressed }) => pressed && styles.appui}>
+                <View style={styles.creerGroupe}>
+                  <Ionicons name="person-add" size={22} color="#7D4CF0" />
+                  <Text style={styles.texteCreerGroupe}>
+                    {demandesRecues.length} demande{demandesRecues.length > 1 ? 's' : ''} d’ami en attente
+                  </Text>
+                </View>
+              </Pressable>
+            )}
+            {personnes.length === 0 && (
+              <Text style={styles.vide}>Aucune capsule pour l’instant. Ajoute des amis pour voir les leurs !</Text>
+            )}
             {personnes.map((p) => (
               <CartePersonne key={p.id} personne={p} flou={flou} />
             ))}
@@ -78,10 +93,18 @@ export default function Amis({ groupes, onAjouter, onOuvrirGroupe, onCreerGroupe
         {groupes.map((g) => (
           <Pressable key={g.id} onPress={() => onOuvrirGroupe(g.id)} style={({ pressed }) => pressed && { opacity: 0.8 }}>
             <Verre rayon={24} style={styles.carteGroupe}>
-              <ImageFond uri={g.image} style={styles.imageGroupe} rayon={16} />
+              {g.image ? (
+                <ImageFond uri={g.image} style={styles.imageGroupe} rayon={16} />
+              ) : (
+                <View style={[styles.imageGroupe, styles.imageGroupeVide]}>
+                  <Ionicons name="people" size={24} color="#7D4CF0" />
+                </View>
+              )}
               <View style={{ flex: 1 }}>
                 <Text style={styles.nomGroupe}>{g.nom}</Text>
-                <Text style={styles.infoGroupe}>{g.membres.length} membres · 1 sujet en cours</Text>
+                <Text style={styles.infoGroupe}>
+                  {g.membres.length} membres · {g.sujet ? '1 sujet en cours' : 'aucun sujet en cours'}
+                </Text>
               </View>
               <Ionicons name="chevron-forward" size={22} color="#3B3858" />
             </Verre>
@@ -213,6 +236,18 @@ const styles = StyleSheet.create({
   imageGroupe: {
     width: 60,
     height: 60,
+  },
+  imageGroupeVide: {
+    borderRadius: 16,
+    backgroundColor: '#E4DCFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  vide: {
+    fontSize: 15,
+    color: '#5B5675',
+    textAlign: 'center',
+    marginTop: 20,
   },
   nomGroupe: {
     fontSize: 17,

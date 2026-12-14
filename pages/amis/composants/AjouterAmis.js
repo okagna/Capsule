@@ -1,43 +1,69 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, Pressable, TextInput, Image, Alert, Share, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, Pressable, TextInput, Image, Alert, Share, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-
-// Fausses demandes d'amis pour l'instant
-const DEMANDES_DEPART = [
-  { id: '1', nom: 'Leo', photo: 'https://i.pravatar.cc/150?img=59' },
-  { id: '2', nom: 'Maya', photo: 'https://i.pravatar.cc/150?img=44' },
-  { id: '3', nom: 'Alicia', photo: 'https://i.pravatar.cc/150?img=45' },
-  { id: '4', nom: 'Thomas', photo: 'https://i.pravatar.cc/150?img=1' },
-
-];
+import { useDonnees } from '../../../utils/donnees';
 
 export default function AjouterAmis({ onRetour, onScanner, onMonQRCode }) {
+  const {
+    moi, amis, demandesRecues, demandesEnvoyees,
+    accepterDemande, refuserDemande, envoyerDemande, rechercher,
+  } = useDonnees();
+
   const [recherche, setRecherche] = useState('');
-  const [demandes, setDemandes] = useState(DEMANDES_DEPART);
+  const [resultats, setResultats] = useState(null); // null = pas encore cherché
+  const [enCours, setEnCours] = useState(false);
 
-  // Retire une demande de la liste
-  const retirer = (id) => {
-    setDemandes(demandes.filter((d) => d.id !== id));
+  // Petite aide : lance une action et affiche l'erreur si ça rate
+  const essayer = async (action) => {
+    try {
+      await action();
+    } catch (e) {
+      Alert.alert('Oups', e.message);
+    }
   };
 
-  const accepter = (demande) => {
-    retirer(demande.id);
-    Alert.alert('Ami ajouté', `${demande.nom} fait maintenant partie de tes proches.`);
-  };
+  const accepter = (demande) =>
+    essayer(async () => {
+      await accepterDemande(demande.amitieId);
+      Alert.alert('Ami ajouté', `@${demande.nom} fait maintenant partie de tes amis.`);
+    });
+
+  const refuser = (demande) => essayer(() => refuserDemande(demande.amitieId));
 
   const partagerLien = async () => {
     await Share.share({
-      message: 'Rejoins-moi sur Capsule ⏳ : https://capsule.app/invite/moi',
+      message: `Rejoins-moi sur Capsule ⏳ Mon pseudo : @${moi.pseudo}`,
     });
   };
 
-  const lancerRecherche = () => {
-    if (recherche.trim() === '') return;
-    Alert.alert('Recherche', `Aucun utilisateur trouvé pour « ${recherche} » (pas encore de serveur).`);
+  const lancerRecherche = async () => {
+    const texte = recherche.trim();
+    if (texte.length < 2) return;
+    setEnCours(true);
+    try {
+      setResultats(await rechercher(texte));
+    } catch (e) {
+      Alert.alert('Recherche impossible', e.message);
+    }
+    setEnCours(false);
   };
 
+  // Où en est-on avec cette personne ?
+  const etatDe = (id) => {
+    if (amis.some((a) => a.id === id)) return 'ami';
+    if (demandesEnvoyees.includes(id)) return 'envoyee';
+    if (demandesRecues.some((d) => d.id === id)) return 'recue';
+    return 'aucun';
+  };
+
+  const ajouter = (personne) =>
+    essayer(async () => {
+      await envoyerDemande(personne.id);
+      Alert.alert('Demande envoyée', `@${personne.nom} doit maintenant accepter.`);
+    });
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contenu}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contenu} keyboardShouldPersistTaps="handled">
       <Pressable onPress={onRetour} style={styles.retour} hitSlop={10}>
         <Ionicons name="chevron-back" size={26} color="#1E1B4B" />
       </Pressable>
@@ -45,7 +71,7 @@ export default function AjouterAmis({ onRetour, onScanner, onMonQRCode }) {
       <Text style={styles.titre}>Ajouter des amis</Text>
       <Text style={styles.sousTitre}>Rejoins tes proches sur Capsule</Text>
 
-      {/* Recherche */}
+      {/* Recherche par pseudo */}
       <View style={styles.recherche}>
         <Ionicons name="search-outline" size={20} color="#5B5675" />
         <TextInput
@@ -53,12 +79,43 @@ export default function AjouterAmis({ onRetour, onScanner, onMonQRCode }) {
           value={recherche}
           onChangeText={setRecherche}
           onSubmitEditing={lancerRecherche}
-          placeholder="Rechercher un utilisateur"
+          placeholder="Rechercher un pseudo"
           placeholderTextColor="#8A85A3"
           returnKeyType="search"
           autoCapitalize="none"
+          autoCorrect={false}
         />
+        {enCours && <ActivityIndicator color="#7D61F4" />}
       </View>
+
+      {/* Résultats de la recherche */}
+      {resultats !== null && (
+        <View style={styles.listeDemandes}>
+          {resultats.length === 0 ? (
+            <Text style={styles.aucune}>Aucun résultat pour « {recherche.trim()} ».</Text>
+          ) : (
+            resultats.map((p) => {
+              const etat = etatDe(p.id);
+              return (
+                <View key={p.id} style={styles.demande}>
+                  <Image source={p.photo ? { uri: p.photo } : undefined} style={styles.photo} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.nom}>@{p.nom}</Text>
+                    <Text style={styles.texteDemande}>
+                      {etat === 'ami' ? 'Déjà ami' : etat === 'envoyee' ? 'Demande envoyée' : etat === 'recue' ? 'T’a envoyé une demande' : ''}
+                    </Text>
+                  </View>
+                  {etat === 'aucun' && (
+                    <Pressable onPress={() => ajouter(p)} style={styles.boutonAccepter} hitSlop={6}>
+                      <Ionicons name="person-add" size={20} color="#fff" />
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })
+          )}
+        </View>
+      )}
 
       {/* Actions */}
       <View style={styles.bloc}>
@@ -80,28 +137,28 @@ export default function AjouterAmis({ onRetour, onScanner, onMonQRCode }) {
 
         <Pressable onPress={partagerLien} style={({ pressed }) => [styles.action, pressed && styles.appui]}>
           <Ionicons name="link-outline" size={24} color="#7D61F4" />
-          <Text style={styles.texteAction}>Partager mon lien d'invitation</Text>
+          <Text style={styles.texteAction}>Partager mon pseudo</Text>
           <Ionicons name="chevron-forward" size={20} color="#5B5675" />
         </Pressable>
       </View>
 
-      {/* Demandes */}
-      <Text style={styles.titreSection}>Demandes ({demandes.length})</Text>
+      {/* Demandes reçues */}
+      <Text style={styles.titreSection}>Demandes ({demandesRecues.length})</Text>
 
-      {demandes.length === 0 ? (
+      {demandesRecues.length === 0 ? (
         <Text style={styles.aucune}>Aucune demande pour l'instant.</Text>
       ) : (
         <View style={styles.listeDemandes}>
-          {demandes.map((d) => (
-            <View key={d.id} style={styles.demande}>
-              <Image source={{ uri: d.photo }} style={styles.photo} />
+          {demandesRecues.map((d) => (
+            <View key={d.amitieId} style={styles.demande}>
+              <Image source={d.photo ? { uri: d.photo } : undefined} style={styles.photo} />
 
               <View style={{ flex: 1 }}>
-                <Text style={styles.nom}>{d.nom}</Text>
+                <Text style={styles.nom}>@{d.nom}</Text>
                 <Text style={styles.texteDemande}>souhaite t'ajouter</Text>
               </View>
 
-              <Pressable onPress={() => retirer(d.id)} style={styles.boutonRefuser} hitSlop={6}>
+              <Pressable onPress={() => refuser(d)} style={styles.boutonRefuser} hitSlop={6}>
                 <Ionicons name="close" size={22} color="#5B5675" />
               </Pressable>
 

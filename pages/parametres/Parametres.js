@@ -2,8 +2,9 @@ import { StyleSheet, Text, View, Pressable, ScrollView, Alert } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import Section from './composants/Section';
 import LigneReglage from './composants/LigneReglage';
+import { supabase } from '../../utils/supabase';
 
-export default function Parametres({ reglages, onChanger, onRetour }) {
+export default function Parametres({ reglages, onChanger, onRetour, profil, email }) {
   const bientot = (nom) => {
     Alert.alert(nom, 'Cette fonction arrive bientôt.');
   };
@@ -25,8 +26,20 @@ export default function Parametres({ reglages, onChanger, onRetour }) {
     ]);
   };
 
+  // On demande confirmation, puis Supabase ferme la session.
+  // App.js entend la déconnexion et affiche l'écran de connexion tout seul.
   const seDeconnecter = () => {
-    Alert.alert('Se déconnecter', 'Les comptes arriveront avec le serveur. Rien à faire pour l’instant !');
+    Alert.alert('Se déconnecter', 'Tu devras te reconnecter pour retrouver tes capsules.', [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Se déconnecter',
+        style: 'destructive',
+        onPress: async () => {
+          const { error } = await supabase.auth.signOut();
+          if (error) Alert.alert('Oups', 'La déconnexion a échoué, réessaie.');
+        },
+      },
+    ]);
   };
 
   return (
@@ -48,8 +61,8 @@ export default function Parametres({ reglages, onChanger, onRetour }) {
           <Ionicons name="person" size={28} color="#3A2E7A" />
         </View>
         <View style={{ flex: 1, gap: 3 }}>
-          <Text style={styles.nom}>Ton prénom</Text>
-          <Text style={styles.pseudo}>@ton_pseudo</Text>
+          <Text style={styles.nom}>{profil ? profil.pseudo : 'Chargement…'}</Text>
+          <Text style={styles.pseudo} numberOfLines={1}>{email}</Text>
           <Text style={styles.modifier}>Modifier le profil</Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color="#5B5675" />

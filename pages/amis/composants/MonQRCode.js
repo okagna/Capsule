@@ -2,12 +2,12 @@ import { StyleSheet, Text, View, Pressable, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import Verre from '../../../composants/Verre';
-import { MON_PROFIL, texteQRCode } from '../../../donnees/profil';
+import { texteQRCode } from '../../../donnees/profil';
 
 // Ton QR code : un ami le scanne pour t'ajouter
-export default function MonQRCode({ onRetour, onScanner }) {
+export default function MonQRCode({ moi, onRetour, onScanner }) {
   const partager = () => {
-    Share.share({ message: `Ajoute-moi sur Capsule ⏳ : @${MON_PROFIL.pseudo}` });
+    Share.share({ message: `Ajoute-moi sur Capsule ⏳ : @${moi.pseudo}` });
   };
 
   return (
@@ -26,14 +26,13 @@ export default function MonQRCode({ onRetour, onScanner }) {
         <Verre rayon={36} style={styles.carte}>
           <View style={styles.fondQR}>
             <QRCode
-              value={texteQRCode(MON_PROFIL.id)}
+              value={texteQRCode(moi.id)}
               size={210}
               color="#1E1B4B"
               backgroundColor="#FFFFFF"
             />
           </View>
-          <Text style={styles.nom}>{MON_PROFIL.nom}</Text>
-          <Text style={styles.pseudo}>@{MON_PROFIL.pseudo}</Text>
+          <Text style={styles.nom}>@{moi.pseudo}</Text>
         </Verre>
 
         <Text style={styles.aide}>Fais scanner ce code à un ami pour qu’il t’ajoute sur Capsule.</Text>

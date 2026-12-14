@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
-  StyleSheet, View, Alert, Keyboard, KeyboardAvoidingView, TouchableWithoutFeedback, Platform,
+  StyleSheet, View, Text, Alert, Keyboard, KeyboardAvoidingView, TouchableWithoutFeedback, Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import ZonePhoto from './composants/ZonePhoto';
@@ -14,9 +14,11 @@ import ZoneLettre from './composants/ZoneLettre';
 import LettreOuverte from './composants/LettreOuverte';
 import PourQui from './composants/PourQui';
 import Visibilite from './composants/Visibilite';
-import { estOuverte, tempsRestant } from '../../utils/dates';
+import { estOuverte, tempsRestant, calculerOuverture } from '../../utils/dates';
 
-export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 h', flou = true }) {
+// sujet (facultatif) : le sujet de groupe auquel on répond. La capsule s'ouvrira
+// à la révélation du groupe, donc on ne demande pas de durée.
+export default function Publication({ capsules, onAjouter, sujet, onFinSujet, dureeParDefaut = '48 h', flou = true }) {
   // L'étape affichée :
   // photo/vidéo : 'creer' → 'duree' → 'confirmation' → retour à 'creer'
   // lettre      : 'creer' → 'confirmation' → retour à 'creer'
@@ -42,6 +44,9 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
       ferme.remove();
     };
   }, []);
+
+  // Évite d'envoyer deux fois la même capsule si on appuie deux fois
+  const envoiEnCours = useRef(false);
 
   // La capsule ouverte qu'on est en train de lire
   const [capsuleLue, setCapsuleLue] = useState(null);
@@ -72,7 +77,7 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
   // Bouton "Sceller la lettre"
   const scellerLettre = () => {
     Keyboard.dismiss();
-    if (!destinatairesOK()) return;
+    if (!sujet && !destinatairesOK()) return;
     if (texte.trim().length < 10) {
       Alert.alert('Ta lettre est vide', 'Écris au moins quelques mots à ton futur toi.');
       return;
@@ -107,7 +112,8 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
       Alert.alert('Il manque ton souvenir', 'Choisis une photo ou une vidéo pour ta capsule.');
       return;
     }
-    setEtape('duree');
+    // Réponse à un groupe : la date est déjà fixée, on passe directement à la confirmation
+    setEtape(sujet ? 'confirmation' : 'duree');
   };
 
   if (etape === 'liste') {
@@ -149,23 +155,41 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
 
   if (etape === 'confirmation') {
     const estLettre = type === 'lettre';
+
+    // Envoi à la base (photo / vidéo envoyée dans le stockage, puis la capsule)
+    const valider = async () => {
+      if (envoiEnCours.current) return;
+      envoiEnCours.current = true;
+      try {
+        const ouverture = sujet ? sujet.revelation : calculerOuverture(estLettre ? dureeLettre : duree);
+        const contenu = estLettre
+          ? { type: 'lettre', texte, destinataires: sujet ? [] : destinataires }
+          : { ...media, visibilite };
+        await onAjouter({ ouverture, media: contenu, sujet });
+
+        if (sujet) {
+          onFinSujet(); // retour au groupe
+          return;
+        }
+        // On vide tout pour la prochaine capsule
+        setTexte('');
+        setMedia(null);
+        setDuree(dureeParDefaut);
+        setPour('Moi');
+        setDestinataires([]);
+        setEtape('creer');
+      } catch (e) {
+        Alert.alert('Envoi impossible', e.message + '\nVérifie ta connexion et réessaie.');
+      } finally {
+        envoiEnCours.current = false;
+      }
+    };
+
     return (
       <Confirmation
         titre={estLettre ? 'Lettre scellée.' : 'Capsule confiée.'}
-        duree={estLettre ? dureeLettre : duree}
-        onValider={() => {
-          if (estLettre) {
-            onAjouter(dureeLettre, { type: 'lettre', texte, pour, destinataires });
-            setTexte('');
-          } else {
-            onAjouter(duree, { ...media, visibilite });
-            setMedia(null); // on vide pour la prochaine capsule
-            setDuree(dureeParDefaut);
-          }
-          setPour('Moi');
-          setDestinataires([]);
-          setEtape('creer');
-        }}
+        duree={sujet ? `Révélation ${tempsRestant(sujet.revelation).toLowerCase()}` : estLettre ? dureeLettre : duree}
+        onValider={valider}
       />
     );
   }
@@ -181,7 +205,14 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
     >
     {/* Les marges sont sur cette View : KeyboardAvoidingView écrase son propre paddingBottom */}
     <View style={[styles.container, clavierOuvert && styles.containerClavier]}>
-      {!clavierOuvert && <SelecteurType type={type} onChange={setType} />}
+      {/* Réponse à un sujet de groupe : on rappelle la question */}
+      {sujet && !clavierOuvert && (
+        <View style={styles.bandeau}>
+          <Text style={styles.texteBandeau} numberOfLines={2}>Réponse à « {sujet.question} »</Text>
+        </View>
+      )}
+      {/* Pour un groupe : photo ou vidéo seulement */}
+      {!clavierOuvert && !sujet && <SelecteurType type={type} onChange={setType} />}
 
       {type === 'lettre' ? (
         <>
@@ -205,7 +236,7 @@ export default function Publication({ capsules, onAjouter, dureeParDefaut = '48 
         <>
           {/* Photo / vidéo : pour tes abonnés ou pour tout le monde */}
           <ZonePhoto media={media} onChoisir={choisirMedia} />
-          <Visibilite valeur={visibilite} onChange={setVisibilite} />
+          {!sujet && <Visibilite valeur={visibilite} onChange={setVisibilite} />}
           <BoutonSceller onPress={continuer} />
           {/* L'espace libre pousse "Mes Capsules" vers le bas */}
           <View style={{ flex: 1 }} />
@@ -231,6 +262,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 180, // laisse la place à la barre du bas
     gap: 18,
+  },
+  bandeau: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: '#E4DCFC',
+  },
+  texteBandeau: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#3A2E7A',
+    textAlign: 'center',
   },
   // Clavier ouvert : la barre du bas est cachée derrière, plus besoin de cette marge
   containerClavier: {

@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { StyleSheet, Text, View, Pressable, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import ChoixAmis from './ChoixAmis';
-import { nomsDestinataires } from '../../../donnees/amis';
+import { useDonnees } from '../../../utils/donnees';
 
 const OPTIONS = ['Moi', 'Un ami', 'Plusieurs'];
 
 // "Pour : Moi / Un ami / Plusieurs" + la fenêtre pour choisir les amis
 export default function PourQui({ pour, onChangePour, destinataires, onChangeDestinataires }) {
   const [fenetreOuverte, setFenetreOuverte] = useState(false);
+  const { nomsDestinataires } = useDonnees();
 
   const choisir = (option) => {
     Keyboard.dismiss();

@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, Pressable, Image, Modal, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AMIS } from '../../../donnees/amis';
+import { useDonnees } from '../../../utils/donnees';
 
 // Fenêtre qui monte du bas pour choisir un ou plusieurs amis
 // - plusieurs = false : un appui choisit la personne et ferme
 // - plusieurs = true  : on coche, puis on valide
 export default function ChoixAmis({ visible, plusieurs, selection, onValider, onFermer }) {
   const [coches, setCoches] = useState(selection);
+  const { amis } = useDonnees();
 
   // À chaque ouverture, on repart de la sélection actuelle
   useEffect(() => {
@@ -36,7 +37,10 @@ export default function ChoixAmis({ visible, plusieurs, selection, onValider, on
         <Text style={styles.titre}>{plusieurs ? 'Choisis tes amis' : 'Choisis un ami'}</Text>
 
         <ScrollView style={{ maxHeight: 360 }}>
-          {AMIS.map((ami) => {
+          {amis.length === 0 && (
+            <Text style={styles.aucun}>Tu n’as pas encore d’amis. Ajoute-en depuis l’écran Amis.</Text>
+          )}
+          {amis.map((ami) => {
             const coche = coches.includes(ami.id);
             return (
               <Pressable
@@ -44,7 +48,7 @@ export default function ChoixAmis({ visible, plusieurs, selection, onValider, on
                 onPress={() => appuyer(ami.id)}
                 style={({ pressed }) => [styles.ligne, pressed && { opacity: 0.6 }]}
               >
-                <Image source={{ uri: ami.photo }} style={styles.photo} />
+                <Image source={ami.photo ? { uri: ami.photo } : undefined} style={styles.photo} />
                 <Text style={styles.nom}>{ami.nom}</Text>
                 {plusieurs ? (
                   <Ionicons
@@ -121,6 +125,12 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     color: '#1E1B4B',
+  },
+  aucun: {
+    fontSize: 15,
+    color: '#5B5675',
+    paddingVertical: 20,
+    textAlign: 'center',
   },
   valider: {
     marginTop: 10,
