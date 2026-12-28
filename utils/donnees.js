@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { MODE_TEST, DELAI_TEST } from '../config';
 
 // =====================================================================
 // Toutes les données de l'appli viennent d'ici (plus aucune fausse donnée).
@@ -87,6 +89,27 @@ export function DonneesProvider({ moi, children }) {
   const [mesCapsules, setMesCapsules] = useState([]);
   const [capsulesAmis, setCapsulesAmis] = useState([]);
   const [groupes, setGroupes] = useState([]);
+  const [lettres, setLettres] = useState({}); // toutes les lettres que je peux voir, par id (pour les fils)
+  const [lettresLues, setLettresLues] = useState([]); // ids des lettres reçues déjà lues (gardés sur le téléphone)
+
+  // Au démarrage : on relit la liste des lettres lues
+  const CLE_LUES = 'lettresLues-' + (moi?.id || '');
+  useEffect(() => {
+    if (!moi?.id) return;
+    AsyncStorage.getItem(CLE_LUES)
+      .then((t) => setLettresLues(t ? JSON.parse(t) : []))
+      .catch(() => {});
+  }, [moi?.id]);
+
+  // Marque une lettre reçue comme lue
+  const marquerLue = (id) => {
+    setLettresLues((avant) => {
+      if (avant.includes(id)) return avant;
+      const apres = [...avant, id];
+      AsyncStorage.setItem(CLE_LUES, JSON.stringify(apres)).catch(() => {});
+      return apres;
+    });
+  };
   const [chargement, setChargement] = useState(true);
 
   // Recharge tout depuis la base
@@ -119,7 +142,7 @@ export function DonneesProvider({ moi, children }) {
     const { data: lignes, error: erreurCapsules } = await supabase
       .from('capsules')
       .select(
-        'id, auteur_id, type, media_url, texte, visibilite, sujet_id, cree_le, ouverture, destinataires(profil_id), auteur:profils!capsules_auteur_id_fkey(pseudo, photo)'
+        'id, auteur_id, type, media_url, texte, titre, visibilite, sujet_id, cree_le, ouverture, repond_a, destinataires(profil_id), auteur:profils!capsules_auteur_id_fkey(pseudo, photo)'
       )
       .in('auteur_id', [moi.id, ...idsAmis])
       .is('sujet_id', null)
@@ -139,6 +162,12 @@ export function DonneesProvider({ moi, children }) {
       ...(lignesGroupes || []).map((g) => g.image),
     ]);
 
+    // Date d'écriture de chaque capsule, pour afficher « En réponse à la lettre du… »
+    const dateEcriture = {};
+    (lignes || []).forEach((c) => {
+      dateEcriture[c.id] = new Date(c.cree_le).getTime();
+    });
+
     // Mise en forme : mes capsules
     const miennes = (lignes || [])
       .filter((c) => c.auteur_id === moi.id)
@@ -151,10 +180,14 @@ export function DonneesProvider({ moi, children }) {
           duree: etiquetteDuree(creation, ouverture),
           creation,
           ouverture,
+          repondA: c.repond_a, // id de la lettre à laquelle je réponds (ou null)
+          reponseA: c.repond_a ? dateEcriture[c.repond_a] || null : null, // date de cette lettre
+          chemin: c.media_url, // le fichier dans le stockage (pour le supprimer)
           media: {
             type: typeAppli(c.type),
             uri: urls[c.media_url] || null,
             texte: c.texte,
+            titre: c.titre,
             visibilite: c.type === 'lettre' ? undefined : c.visibilite,
             destinataires,
             pour: destinataires.length === 0 ? 'Moi' : destinataires.length === 1 ? 'Un ami' : 'Plusieurs',
@@ -172,9 +205,13 @@ export function DonneesProvider({ moi, children }) {
         nom: c.auteur?.pseudo || '?',
         photo: c.auteur?.photo || null,
         miniature: (c.type === 'photo' && urls[c.media_url]) || IMAGE_PAR_DEFAUT,
-        media: { type: typeAppli(c.type), texte: c.texte },
+        media: { type: typeAppli(c.type), texte: c.texte, titre: c.titre },
         creation: new Date(c.cree_le).getTime(),
         ouverture: new Date(c.ouverture).getTime(),
+        // Je ne vois que MA ligne dans destinataires : s'il y en a une, la capsule m'est adressée
+        pourMoi: (c.destinataires || []).length > 0,
+        repondA: c.repond_a,
+        reponseA: c.repond_a ? dateEcriture[c.repond_a] || null : null,
       }));
 
     // Mise en forme : les groupes
@@ -204,6 +241,26 @@ export function DonneesProvider({ moi, children }) {
       };
     });
 
+    // Toutes les lettres (les miennes + celles de mes amis), pour reconstruire les fils
+    const toutesLettres = {};
+    (lignes || [])
+      .filter((c) => c.type === 'lettre')
+      .forEach((c) => {
+        const deMoi = c.auteur_id === moi.id;
+        toutesLettres[c.id] = {
+          id: c.id,
+          auteurId: c.auteur_id,
+          nom: deMoi ? null : c.auteur?.pseudo || '?', // null = c'est moi
+          creation: new Date(c.cree_le).getTime(),
+          ouverture: new Date(c.ouverture).getTime(),
+          repondA: c.repond_a,
+          pourMoi: !deMoi && (c.destinataires || []).length > 0,
+          reponseA: c.repond_a ? dateEcriture[c.repond_a] || null : null,
+          media: { type: 'lettre', texte: c.texte, titre: c.titre },
+        };
+      });
+
+    setLettres(toutesLettres);
     setAmis(listeAmis);
     setDemandesRecues(recues);
     setDemandesEnvoyees(envoyees);
@@ -226,7 +283,8 @@ export function DonneesProvider({ moi, children }) {
 
   // Ajoute une capsule. media = la photo / vidéo choisie, ou { type: 'lettre', texte, destinataires }
   // sujet (facultatif) = le sujet de groupe auquel elle répond
-  const creerCapsule = async ({ ouverture, media, sujet }) => {
+  // repondA (facultatif) = l'id de la lettre reçue à laquelle on répond
+  const creerCapsule = async ({ ouverture, media, sujet, repondA }) => {
     const estLettre = media.type === 'lettre';
     const chemin = estLettre ? null : await envoyerFichier(moi.id, media);
 
@@ -237,8 +295,10 @@ export function DonneesProvider({ moi, children }) {
         type: typeBase(media.type),
         media_url: chemin,
         texte: estLettre ? media.texte : null,
+        titre: estLettre && media.titre && media.titre.trim() ? media.titre.trim() : null,
         visibilite: media.visibilite || 'Mes abonnés',
         sujet_id: sujet ? sujet.id : null,
+        repond_a: repondA || null,
         ouverture: new Date(ouverture).toISOString(),
       })
       .select('id')
@@ -282,7 +342,8 @@ export function DonneesProvider({ moi, children }) {
     const { error } = await supabase.from('sujets').insert({
       groupe_id: groupeId,
       question: question || 'Une photo de ta semaine',
-      revelation: new Date(Date.now() + 7 * JOUR).toISOString(),
+      // Mode test (config.js) : révélation dans 1 min au lieu de 7 jours
+      revelation: new Date(Date.now() + (MODE_TEST ? DELAI_TEST : 7 * JOUR)).toISOString(),
     });
     if (error) throw new Error(error.message);
     if (rechargerApres) await recharger();
@@ -307,6 +368,16 @@ export function DonneesProvider({ moi, children }) {
     await recharger();
   };
 
+  // Se désabonner : on supprime l'amitié (dans un sens ou dans l'autre)
+  const retirerAmi = async (profilId) => {
+    const { error } = await supabase
+      .from('amities')
+      .delete()
+      .or(`and(demandeur_id.eq.${moi.id},ami_id.eq.${profilId}),and(demandeur_id.eq.${profilId},ami_id.eq.${moi.id})`);
+    if (error) throw new Error(error.message);
+    await recharger();
+  };
+
   // Cherche des utilisateurs par pseudo (sauf moi)
   const rechercher = async (texte) => {
     const { data, error } = await supabase
@@ -319,6 +390,42 @@ export function DonneesProvider({ moi, children }) {
     return data.map((p) => ({ id: p.id, nom: p.pseudo, photo: p.photo }));
   };
 
+  // Supprime une de MES capsules (et son fichier s'il y en a un)
+  const supprimerCapsule = async (capsule) => {
+    if (capsule.chemin && !capsule.chemin.startsWith('http')) {
+      const { error: erreurFichier } = await supabase.storage.from(BUCKET).remove([capsule.chemin]);
+      if (erreurFichier) console.warn('Fichier :', erreurFichier.message); // on supprime la capsule quand même
+    }
+    const { error } = await supabase.from('capsules').delete().eq('id', capsule.id).eq('auteur_id', moi.id);
+    if (error) throw new Error(error.message);
+    await recharger();
+  };
+
+  // Le fil d'une lettre : on remonte jusqu'à la première lettre (repond_a),
+  // puis on redescend en suivant les réponses. Renvoie les lettres de la plus ancienne à la plus récente.
+  const filDeLettre = (id) => {
+    let racine = lettres[id];
+    if (!racine) return [];
+    const vus = new Set([racine.id]);
+    while (racine.repondA && lettres[racine.repondA] && !vus.has(racine.repondA)) {
+      racine = lettres[racine.repondA];
+      vus.add(racine.id);
+    }
+    const fil = [];
+    const aVisiter = [racine];
+    const dejaDansFil = new Set();
+    while (aVisiter.length > 0) {
+      const l = aVisiter.shift();
+      if (dejaDansFil.has(l.id)) continue;
+      dejaDansFil.add(l.id);
+      fil.push(l);
+      Object.values(lettres)
+        .filter((r) => r.repondA === l.id)
+        .forEach((r) => aVisiter.push(r));
+    }
+    return fil.sort((a, b) => a.creation - b.creation);
+  };
+
   // ['id1', 'id2', 'id3'] → "lucy, ash +1"
   const nomsDestinataires = (ids, max = 2) => {
     const noms = ids
@@ -329,8 +436,17 @@ export function DonneesProvider({ moi, children }) {
     return `${noms.slice(0, max).join(', ')} +${noms.length - max}`;
   };
 
+  // Les lettres reçues, ouvertes, que je n'ai pas encore lues
+  const maintenant = Date.now();
+  const nouvellesLettres = capsulesAmis.filter(
+    (c) => c.media && c.media.type === 'lettre' && c.pourMoi && c.ouverture <= maintenant && !lettresLues.includes(c.id)
+  );
+
   const valeur = {
     moi,
+    lettresLues,
+    marquerLue,
+    nouvellesLettres,
     chargement,
     amis,
     demandesRecues,
@@ -340,11 +456,14 @@ export function DonneesProvider({ moi, children }) {
     groupes,
     recharger,
     creerCapsule,
+    supprimerCapsule,
+    filDeLettre,
     creerGroupe,
     creerSujet,
     envoyerDemande,
     accepterDemande,
     refuserDemande,
+    retirerAmi,
     rechercher,
     nomsDestinataires,
   };

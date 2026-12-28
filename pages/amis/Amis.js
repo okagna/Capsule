@@ -2,27 +2,73 @@ import { useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import CartePersonne from './composants/CartePersonne';
+import CapsulesAmi from './composants/CapsulesAmi';
 import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
 import { useDonnees } from '../../utils/donnees';
+import LettreOuverte from '../publication/composants/LettreOuverte';
 import { estOuverte, tempsRestant } from '../../utils/dates';
 
-export default function Amis({ onAjouter, onOuvrirGroupe, onCreerGroupe, flou = true }) {
-  const { capsulesAmis, groupes, demandesRecues } = useDonnees();
+export default function Amis({ onAjouter, onOuvrirGroupe, onCreerGroupe, onRepondreLettre, flou = true }) {
+  const { capsulesAmis, groupes, demandesRecues, supprimerCapsule } = useDonnees();
   // Quelle section est affichée : 'capsules' ou 'groupes'
   const [section, setSection] = useState('capsules');
+  // La lettre d'un ami qu'on est en train de lire (ou null)
+  const [lettreLue, setLettreLue] = useState(null);
+  // L'ami dont on regarde toutes les capsules (son id, ou null)
+  const [amiOuvert, setAmiOuvert] = useState(null);
 
-  // On calcule le statut de chaque capsule à partir de sa date d'ouverture
-  const personnes = [...capsulesAmis]
-    .sort((a, b) => a.ouverture - b.ouverture)
-    .map((c) => {
-      const ouverte = estOuverte(c.ouverture);
-      return {
-        ...c,
-        ouverte,
-        statut: ouverte ? "Se révèle aujourd'hui" : tempsRestant(c.ouverture),
-      };
-    });
+  // On regroupe les capsules par AMI : une seule carte par personne
+  // Les lettres ne sont pas ici : elles sont dans Mes Capsules › Lettres › Reçues
+  const partagees = capsulesAmis.filter((c) => !(c.media && c.media.type === 'lettre'));
+  const parAmi = {};
+  partagees.forEach((c) => {
+    if (!parAmi[c.auteurId]) parAmi[c.auteurId] = { id: c.auteurId, nom: c.nom, photo: c.photo, capsules: [] };
+    parAmi[c.auteurId].capsules.push({ ...c, ouverte: estOuverte(c.ouverture) });
+  });
+
+  const personnes = Object.values(parAmi).map((p) => {
+    const fermees = p.capsules.filter((c) => !c.ouverte).sort((a, b) => a.ouverture - b.ouverture);
+    const ouvertes = p.capsules.filter((c) => c.ouverte).sort((a, b) => b.ouverture - a.ouverture);
+    return {
+      ...p,
+      capsules: [...fermees, ...ouvertes], // les prochaines d'abord, puis les ouvertes (récentes d'abord)
+      nbFermees: fermees.length,
+      // La capsule mise en avant : la prochaine à s'ouvrir, sinon la dernière ouverte
+      vedette: fermees[0] || ouvertes[0],
+      statut: fermees.length > 0 ? `Prochaine ${tempsRestant(fermees[0].ouverture).toLowerCase()}` : 'Tout est ouvert',
+      // pour trier les cartes : d'abord ceux qui ont une capsule bientôt ouverte
+      tri: fermees.length > 0 ? fermees[0].ouverture : Number.MAX_SAFE_INTEGER - ouvertes[0].ouverture,
+    };
+  });
+  personnes.sort((a, b) => a.tri - b.tri);
+
+  const amiAffiche = personnes.find((p) => p.id === amiOuvert);
+
+  if (lettreLue) {
+    return (
+      <LettreOuverte
+        capsule={lettreLue}
+        auteur={lettreLue.nom}
+        onFermer={() => setLettreLue(null)}
+        // On ne peut répondre qu'à une lettre qui nous est adressée (vérifié dans LettreOuverte)
+        onRepondre={(l) => onRepondreLettre({ id: l.id, auteurId: l.auteurId, nom: l.nom })}
+        // Dans le fil, mes propres lettres peuvent être supprimées
+        onSupprimer={supprimerCapsule}
+      />
+    );
+  }
+
+  if (amiAffiche) {
+    return (
+      <CapsulesAmi
+        personne={amiAffiche}
+        flou={flou}
+        onRetour={() => setAmiOuvert(null)}
+        onLire={setLettreLue}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -45,7 +91,7 @@ export default function Amis({ onAjouter, onOuvrirGroupe, onCreerGroupe, flou = 
         {/* Les 2 onglets : on change la section au clic */}
         <Verre rayon={22} style={styles.onglets}>
           <Onglet
-            texte={`Capsules · ${personnes.length}`}
+            texte={`Capsules · ${partagees.length}`}
             icone="hourglass"
             actif={section === 'capsules'}
             onPress={() => setSection('capsules')}
@@ -75,7 +121,7 @@ export default function Amis({ onAjouter, onOuvrirGroupe, onCreerGroupe, flou = 
               <Text style={styles.vide}>Aucune capsule pour l’instant. Ajoute des amis pour voir les leurs !</Text>
             )}
             {personnes.map((p) => (
-              <CartePersonne key={p.id} personne={p} flou={flou} />
+              <CartePersonne key={p.id} personne={p} flou={flou} onOuvrir={() => setAmiOuvert(p.id)} />
             ))}
           </View>
         )}

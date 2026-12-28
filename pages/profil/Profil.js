@@ -3,14 +3,35 @@ import { Ionicons } from '@expo/vector-icons';
 import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
 import { useDonnees } from '../../utils/donnees';
+import MesAmis from './MesAmis';
+import { useState } from 'react';
 import { estOuverte, tempsRestant } from '../../utils/dates';
 
-export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRCode }) {
+export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRCode, onModifier }) {
   const { width } = useWindowDimensions();
   const profil = moi;
 
   // Tout vient de la base : mes capsules, mes amis, mes groupes
-  const { mesCapsules: capsules, amis, groupes } = useDonnees();
+  const { mesCapsules: capsules, amis, groupes, supprimerCapsule } = useDonnees();
+  const [voirAmis, setVoirAmis] = useState(false); // la liste de mes amis est affichée ?
+
+  // Appui long sur une capsule de la grille : proposer de la supprimer
+  const proposerSuppression = (c) => {
+    Alert.alert('Supprimer cette capsule ?', 'Elle sera effacée pour toujours.', [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text: 'Supprimer',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await supprimerCapsule(c);
+          } catch (e) {
+            Alert.alert('Suppression impossible', e.message);
+          }
+        },
+      },
+    ]);
+  };
 
   // 3 cases par ligne : (largeur de l'écran - marges - espaces) / 3
   const taille = (width - 40 - 2 * 8) / 3;
@@ -20,6 +41,8 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
     { label: 'Amis', valeur: amis.length },
     { label: 'Groupes', valeur: groupes.length },
   ];
+
+  if (voirAmis) return <MesAmis onRetour={() => setVoirAmis(false)} />;
 
   return (
     <View style={styles.container}>
@@ -49,17 +72,25 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
         {/* Chiffres */}
         <Verre rayon={24} style={styles.stats}>
           {statistiques.map((s, i) => (
-            <View key={s.label} style={[styles.stat, i > 0 && styles.statSeparee]}>
+            <Pressable
+              key={s.label}
+              // Appui sur « Amis » : la liste de mes amis
+              onPress={s.label === 'Amis' ? () => setVoirAmis(true) : undefined}
+              style={[styles.stat, i > 0 && styles.statSeparee]}
+            >
               <Text style={styles.valeur}>{s.valeur}</Text>
-              <Text style={styles.labelStat}>{s.label}</Text>
-            </View>
+              <Text style={styles.labelStat}>
+                {s.label}
+                {s.label === 'Amis' ? ' ›' : ''}
+              </Text>
+            </Pressable>
           ))}
         </Verre>
 
         {/* Boutons */}
         <View style={styles.boutons}>
           <Pressable
-            onPress={() => Alert.alert('Bientôt', 'La modification du profil arrive avec l’inscription.')}
+            onPress={onModifier}
             style={({ pressed }) => [styles.bouton, styles.boutonPlein, pressed && styles.appui]}
           >
             <Ionicons name="create-outline" size={20} color="#fff" />
@@ -79,7 +110,7 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
         ) : (
           <View style={styles.grille}>
             {capsules.map((c) => (
-              <CaseCapsule key={c.id} capsule={c} taille={taille} flou={flou} />
+              <CaseCapsule key={c.id} capsule={c} taille={taille} flou={flou} onLongPress={() => proposerSuppression(c)} />
             ))}
           </View>
         )}
@@ -89,13 +120,17 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
 }
 
 // Une case de la grille : photo (floutée si fermée), lettre ou sablier
-function CaseCapsule({ capsule, taille, flou }) {
+function CaseCapsule({ capsule, taille, flou, onLongPress }) {
   const ouverte = estOuverte(capsule.ouverture);
   const media = capsule.media;
   const avecImage = media && media.uri && media.type !== 'lettre';
 
   return (
-    <View style={[styles.case, { width: taille, height: taille }]}>
+    <Pressable
+      onLongPress={onLongPress}
+      delayLongPress={400}
+      style={({ pressed }) => [styles.case, { width: taille, height: taille }, pressed && { opacity: 0.8 }]}
+    >
       {avecImage ? (
         <ImageFond
           uri={media.uri}
@@ -116,7 +151,7 @@ function CaseCapsule({ capsule, taille, flou }) {
           {ouverte ? 'Ouverte' : tempsRestant(capsule.ouverture)}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

@@ -207,10 +207,14 @@ const styles = StyleSheet.create({
     height: 56,
     paddingHorizontal: 18,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.)',
+    backgroundColor: 'rgba(255,255,255,0.7)',
   },
   champ: {
     flex: 1,
+    height: '100%', // le champ prend toute la hauteur de la barre
+    paddingVertical: 0, // Android ajoute une marge invisible qui coupait le texte
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     fontSize: 16,
     color: '#1E1B4B',
   },

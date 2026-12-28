@@ -1,4 +1,5 @@
 // Petites fonctions pour calculer et afficher les dates des capsules
+import { MODE_TEST, DELAI_TEST } from '../config';
 
 const HEURE = 60 * 60 * 1000; // une heure en millisecondes
 const JOUR = 24 * HEURE;
@@ -9,6 +10,7 @@ const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août'
 // Renvoie la date d'ouverture (en millisecondes) à partir de la durée choisie
 export function calculerOuverture(duree) {
   const maintenant = Date.now();
+  if (MODE_TEST) return maintenant + DELAI_TEST; // tests : ouverture dans 1 min
   if (duree === '48 h') return maintenant + 48 * HEURE;
   if (duree === '7 j') return maintenant + 7 * JOUR;
   if (duree === '1 mois' || duree === '6 mois') {

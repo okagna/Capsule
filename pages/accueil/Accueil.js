@@ -10,7 +10,7 @@ import { QUESTION_ACTIVE } from '../../config';
 export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onOuvrirReglages, onOuvrirProfil, flou }) {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
-  const { capsulesAmis } = useDonnees();
+  const { capsulesAmis, amis, moi } = useDonnees();
 
   // L'heure actuelle, mise à jour toutes les 30 secondes
   // pour que le compte à rebours avance tout seul
@@ -37,7 +37,11 @@ export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onO
         {/* En-tête : photo de profil à gauche, réglages à droite */}
         <View style={styles.entete}>
           <Pressable onPress={onOuvrirProfil} style={styles.avatar} hitSlop={6}>
-            <Ionicons name="person" size={30} color="#3A2E7A" />
+            {moi.photo ? (
+              <Image source={{ uri: moi.photo }} style={styles.avatarPhoto} />
+            ) : (
+              <Ionicons name="person" size={30} color="#3A2E7A" />
+            )}
           </Pressable>
           <Pressable onPress={onOuvrirReglages} hitSlop={10}>
             <Ionicons name="settings-outline" size={30} color="#3B3858" />
@@ -50,7 +54,11 @@ export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onO
             <View style={[styles.vide, { width: largeurCarte, height: largeurCarte * 0.88 }]}>
               <Ionicons name="hourglass-outline" size={40} color="#A796F0" />
               <Text style={styles.texteVide}>Aucune capsule en attente</Text>
-              <Text style={styles.sousTexteVide}>Ajoute des amis pour voir leurs capsules</Text>
+              <Text style={styles.sousTexteVide}>
+                {amis.length > 0
+                  ? 'Les prochaines capsules de tes amis apparaîtront ici'
+                  : 'Ajoute des amis pour voir leurs capsules'}
+              </Text>
             </View>
           ) : (
             <PileCartes
@@ -96,7 +104,10 @@ export default function Accueil({ onOuvrirAmis, onCreer, onRepondreQuestion, onO
         style={({ pressed }) => [styles.boutonCapsule, pressed && styles.appui]}
         accessibilityLabel="Créer une capsule"
       >
-        <Image source={require('../../assets/bouton-capsule.png')} style={styles.imageCapsule} />
+        {/* Le halo est une vue à part, DERRIÈRE l'image : sur iPhone, une ombre posée
+            directement sur le bouton (sans fond) pouvait recouvrir l'image */}
+        <View style={styles.haloCapsule} />
+        <Image source={require('../../assets/bouton-accueil.png')} style={styles.imageCapsule} />
       </Pressable>
     </View>
   );
@@ -129,10 +140,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
+  avatarPhoto: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+  },
+
   // Pile
   zonePile: {
     alignItems: 'center',
-    marginTop: 40,
+    marginTop: 100,
   },
   boutonAmis: {
     position: 'absolute',
@@ -162,7 +179,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#3A2E7A',
   },
+  
   sousTexteVide: {
+    textAlign: 'center',
+    paddingHorizontal: 24,
     fontSize: 14,
     color: '#5B5675',
   },
@@ -189,11 +209,19 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 40,
     alignSelf: 'center',
+  },
+  haloCapsule: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    left: 3,
+    right: 3,
     borderRadius: 30,
+    backgroundColor: '#A98CF6',
     boxShadow: '0 12px 28px rgba(125, 76, 240, 0.45)',
   },
   imageCapsule: {
-    width: 58,
-    height: 112,
+    width: 60,
+    height: 109,
   },
 });

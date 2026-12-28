@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import Accueil from './pages/accueil/Accueil';
 import Amis from './pages/amis/Amis';
@@ -10,6 +10,7 @@ import Ouverture from './pages/ouverture/Ouverture';
 import Groupe from './pages/groupe/Groupe';
 import CreerGroupe from './pages/groupe/CreerGroupe';
 import Profil from './pages/profil/Profil';
+import ModifierProfil from './pages/profil/ModifierProfil';
 import MonQRCode from './pages/amis/composants/MonQRCode';
 import Scanner from './pages/amis/composants/Scanner';
 import QuestionPartagee from './pages/question/QuestionPartagee';
@@ -18,6 +19,16 @@ import { QUESTION_ACTIVE } from './config';
 import { supabase } from './utils/supabase';
 import { DonneesProvider, useDonnees } from './utils/donnees';
 import Connexion from './pages/connexion/Connexion';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { programmerNotifications } from './utils/notifications';
+
+const CLE_REGLAGES = 'capsule.reglages'; // où les réglages sont rangés sur le téléphone
+const REGLAGES_DEPART = {
+  dureeParDefaut: '48 h',
+  flou: true,
+  notifOuverture: true,
+  rappelVeille: false,
+};
 
 // App : l'intro, puis la connexion, puis les écrans (avec les données de la base)
 export default function App() {
@@ -80,19 +91,21 @@ export default function App() {
   // key : si on change de compte, tout repart de zéro
   return (
     <DonneesProvider key={moi.id} moi={moi}>
-      <Ecrans moi={moi} email={session.user.email} monProfil={monProfil} />
+      <Ecrans moi={moi} email={session.user.email} monProfil={monProfil} onProfilModifie={setMonProfil} />
     </DonneesProvider>
   );
 }
 
 // Les écrans de l'appli, une fois connecté
-function Ecrans({ moi, email, monProfil }) {
-  const { groupes, mesCapsules, creerCapsule, creerGroupe } = useDonnees();
+function Ecrans({ moi, email, monProfil, onProfilModifie }) {
+  const { groupes, mesCapsules, capsulesAmis, creerCapsule, creerGroupe, recharger } = useDonnees();
 
   const [onglet, setOnglet] = useState('capsules');
   const [groupeOuvert, setGroupeOuvert] = useState(null); // identifiant du groupe affiché
   const [sujetCible, setSujetCible] = useState(null); // sujet de groupe auquel on répond (ou null)
+  const [lettreCible, setLettreCible] = useState(null); // lettre reçue à laquelle on répond (ou null)
   const [retourQR, setRetourQR] = useState('ajouterAmis'); // où revenir en quittant le QR code ou le scanner
+  const [retourModif, setRetourModif] = useState('profil'); // où revenir après "Modifier le profil"
 
   // Ouvre le QR code ou le scanner en retenant d'où on vient
   const ouvrirQR = (ecran) => {
@@ -100,21 +113,41 @@ function Ecrans({ moi, email, monProfil }) {
     setOnglet(ecran);
   };
 
-  // Les réglages de l'appli (pour l'instant gardés en mémoire sur le téléphone)
-  const [reglages, setReglages] = useState({
-    dureeParDefaut: '48 h',
-    flou: true,
-    quiPeutEnvoyer: 'Mes amis',
-    notifOuverture: true,
-    notifDemandes: true,
-    rappelVeille: false,
-    comptePrive: true,
-  });
+  // Les réglages de l'appli, sauvegardés sur le téléphone (AsyncStorage)
+  const [reglages, setReglages] = useState(REGLAGES_DEPART);
 
-  // Change un seul réglage, en gardant les autres
+  // Au démarrage : on relit les réglages sauvegardés
+  useEffect(() => {
+    AsyncStorage.getItem(CLE_REGLAGES)
+      .then((texte) => {
+        if (texte) setReglages({ ...REGLAGES_DEPART, ...JSON.parse(texte) });
+      })
+      .catch(() => {}); // rien de sauvegardé ou lecture impossible : on garde ceux de départ
+  }, []);
+
+  // Change un seul réglage, en gardant les autres, puis sauvegarde
   const changerReglage = (cle, valeur) => {
-    setReglages({ ...reglages, [cle]: valeur });
+    const nouveaux = { ...reglages, [cle]: valeur };
+    setReglages(nouveaux);
+    AsyncStorage.setItem(CLE_REGLAGES, JSON.stringify(nouveaux)).catch(() => {});
   };
+
+  // Notifications : on les reprogramme seulement si quelque chose a vraiment changé
+  // (les données sont rechargées toutes les 60 s, inutile de tout refaire à chaque fois)
+  const derniereProgrammation = useRef('');
+  useEffect(() => {
+    const empreinte = JSON.stringify([
+      reglages.notifOuverture,
+      reglages.rappelVeille,
+      mesCapsules.map((c) => c.id + c.ouverture),
+      capsulesAmis.map((c) => c.id + c.ouverture),
+    ]);
+    if (empreinte === derniereProgrammation.current) return;
+    derniereProgrammation.current = empreinte;
+    programmerNotifications({ mesCapsules, capsulesAmis, reglages }).catch((e) =>
+      console.warn('Notifications :', e.message)
+    );
+  }, [mesCapsules, capsulesAmis, reglages.notifOuverture, reglages.rappelVeille]);
 
   // Créer un groupe puis l'ouvrir
   const ajouterGroupe = async (infos) => {
@@ -129,9 +162,19 @@ function Ecrans({ moi, email, monProfil }) {
     setOnglet('creer');
   };
 
-  // Quitter l'écran de création : on oublie le sujet de groupe
+  // Répondre à une lettre reçue : on ouvre l'écran de création en mode lettre
+  const repondreALettre = (lettre) => {
+    setSujetCible(null);
+    setLettreCible(lettre);
+    setOnglet('creer');
+  };
+
+  // Quitter l'écran de création : on oublie le sujet de groupe et la lettre
   const changerOnglet = (nouvel) => {
-    if (nouvel !== 'creer') setSujetCible(null);
+    if (nouvel !== 'creer') {
+      setSujetCible(null);
+      setLettreCible(null);
+    }
     setOnglet(nouvel);
   };
 
@@ -151,6 +194,7 @@ function Ecrans({ moi, email, monProfil }) {
         <Amis
           flou={reglages.flou}
           onCreerGroupe={() => changerOnglet('creerGroupe')}
+          onRepondreLettre={repondreALettre}
           onAjouter={() => changerOnglet('ajouterAmis')}
           onOuvrirGroupe={(id) => {
             setGroupeOuvert(id);
@@ -185,6 +229,20 @@ function Ecrans({ moi, email, monProfil }) {
           onRetour={() => changerOnglet('capsules')}
           onOuvrirReglages={() => changerOnglet('reglages')}
           onMonQRCode={() => ouvrirQR('monQR')}
+          onModifier={() => {
+            setRetourModif('profil');
+            changerOnglet('modifierProfil');
+          }}
+        />
+      )}
+      {onglet === 'modifierProfil' && (
+        <ModifierProfil
+          moi={moi}
+          onEnregistre={(profil) => {
+            onProfilModifie(profil);
+            recharger(); // les listes (amis, capsules...) reprennent le nouveau pseudo / la photo
+          }}
+          onRetour={() => changerOnglet(retourModif)}
         />
       )}
       {onglet === 'monQR' && (
@@ -195,11 +253,15 @@ function Ecrans({ moi, email, monProfil }) {
       )}
       {onglet === 'creer' && (
         <Publication
-          key={sujetCible ? sujetCible.id : 'libre'}
+          key={sujetCible ? sujetCible.id : lettreCible ? 'reponse-' + lettreCible.id : 'libre'}
           capsules={mesCapsules}
           onAjouter={creerCapsule}
           sujet={sujetCible}
           onFinSujet={() => changerOnglet('groupe')}
+          reponse={lettreCible}
+          onRepondreLettre={repondreALettre}
+          // Réponse envoyée : on revient à l'écran de création normal
+          onFinReponse={() => setLettreCible(null)}
           dureeParDefaut={reglages.dureeParDefaut}
           flou={reglages.flou}
         />
@@ -210,12 +272,17 @@ function Ecrans({ moi, email, monProfil }) {
           profil={monProfil}
           email={email}
           onChanger={changerReglage}
+          onModifierProfil={() => {
+            setRetourModif('reglages');
+            changerOnglet('modifierProfil');
+          }}
+          onMonQRCode={() => ouvrirQR('monQR')}
           onRetour={() => changerOnglet('capsules')}
         />
       )}
 
       {/* Pas de barre sur l'accueil (il a son bouton), ni sur "Ajouter des amis", les réglages ou un groupe */}
-      {!['capsules', 'ajouterAmis', 'reglages', 'groupe', 'question', 'creerGroupe', 'profil', 'monQR', 'scanner'].includes(onglet) && (
+      {!['capsules', 'ajouterAmis', 'reglages', 'groupe', 'question', 'creerGroupe', 'profil', 'modifierProfil', 'monQR', 'scanner'].includes(onglet) && (
         <BarreNav actif={onglet} onChange={changerOnglet} />
       )}
     </View>

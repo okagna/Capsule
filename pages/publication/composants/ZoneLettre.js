@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, Pressable, TextInput, Keyboard } from 'react-na
 import { POLICE_MANUSCRITE } from './policeManuscrite';
 import PourQui from './PourQui';
 import { formaterDate } from '../../../utils/dates';
+import { useDonnees } from '../../../utils/donnees';
 
 const DUREES_LETTRE = ['1 mois', '6 mois', '1 an'];
 const MAX = 2000;
@@ -20,16 +21,31 @@ function Pastille({ label, actif, onPress, large }) {
 }
 
 export default function ZoneLettre({
-  texte, onChangeTexte, pour, onChangePour, destinataires, onChangeDestinataires, duree, onChangeDuree,
-  clavierOuvert,
+  texte, onChangeTexte, titre, onChangeTitre, pour, onChangePour, destinataires, onChangeDestinataires, duree, onChangeDuree,
+  clavierOuvert, destinataireFixe,
 }) {
+  const { amis } = useDonnees();
+
+  // Le début de lettre proposé dépend de à qui on écrit
+  const noms = (destinataires || [])
+    .map((id) => amis.find((a) => a.id === id))
+    .filter(Boolean)
+    .map((a) => a.nom);
+  let debut = 'Cher moi du futur,';
+  if (destinataireFixe) debut = `Cher ${destinataireFixe},`;
+  else if (pour !== 'Moi' && noms.length === 1) debut = `Cher ${noms[0]},`;
+  else if (pour !== 'Moi' && noms.length === 2) debut = `Chers ${noms[0]} et ${noms[1]},`;
+  else if (pour !== 'Moi' && noms.length > 2) debut = 'Chers amis,';
+  else if (pour !== 'Moi') debut = 'Cher ami,'; // personne n'est encore choisi
+
   // true pendant qu'on écrit (le clavier est ouvert)
   const [enEcriture, setEnEcriture] = useState(false);
 
   return (
     <View style={styles.zone}>
       {/* Pour qui (caché pendant qu'on écrit, pour laisser la place à la feuille) */}
-      {!clavierOuvert && (
+      {/* Réponse à une lettre : le destinataire est imposé, on n'affiche pas le choix */}
+      {!clavierOuvert && !destinataireFixe && (
         <PourQui
           pour={pour}
           onChangePour={onChangePour}
@@ -49,11 +65,23 @@ export default function ZoneLettre({
             </Pressable>
           )}
         </View>
+        {/* Le titre (facultatif) */}
+        <TextInput
+          style={styles.champTitre}
+          value={titre}
+          onChangeText={onChangeTitre}
+          placeholder="Un titre (facultatif)"
+          placeholderTextColor="#C8B49F"
+          maxLength={60}
+          returnKeyType="next"
+          onFocus={() => setEnEcriture(true)}
+          onBlur={() => setEnEcriture(false)}
+        />
         <TextInput
           style={styles.champ}
           value={texte}
           onChangeText={onChangeTexte}
-          placeholder="Cher moi du futur,"
+          placeholder={debut}
           placeholderTextColor="#B9A48E"
           multiline
           textAlignVertical="top"
@@ -121,7 +149,7 @@ const styles = StyleSheet.create({
   feuille: {
     flex: 1,
     borderRadius: 26,
-    backgroundColor: '#FFFBF4',
+    backgroundColor: '#fff',
     paddingHorizontal: 22,
     paddingTop: 20,
     paddingBottom: 12,
@@ -151,11 +179,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     color: '#8A6F55',
   },
+  champTitre: {
+    marginTop: 8,
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(138, 111, 85, 0.25)',
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#3B2E25',
+  },
   champ: {
     flex: 1,
     marginTop: 10,
-    fontFamily: POLICE_MANUSCRITE,
-    fontSize: 22,
+    fontFamily: 'Apple Chancery, cursive',
+    fontSize: 20,
     lineHeight: 32,
     color: '#3B2E25',
   },

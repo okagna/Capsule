@@ -15,24 +15,32 @@ import LettreOuverte from './composants/LettreOuverte';
 import PourQui from './composants/PourQui';
 import Visibilite from './composants/Visibilite';
 import { estOuverte, tempsRestant, calculerOuverture } from '../../utils/dates';
+import { useDonnees } from '../../utils/donnees';
 
 // sujet (facultatif) : le sujet de groupe auquel on répond. La capsule s'ouvrira
 // à la révélation du groupe, donc on ne demande pas de durée.
-export default function Publication({ capsules, onAjouter, sujet, onFinSujet, dureeParDefaut = '48 h', flou = true }) {
+// reponse (facultatif) : { id, auteurId, nom } la lettre reçue à laquelle on répond.
+// On écrit alors directement une lettre, adressée seulement à son auteur.
+export default function Publication({
+  capsules, onAjouter, sujet, onFinSujet, reponse, onFinReponse, onRepondreLettre, dureeParDefaut = '48 h', flou = true,
+}) {
   // L'étape affichée :
   // photo/vidéo : 'creer' → 'duree' → 'confirmation' → retour à 'creer'
   // lettre      : 'creer' → 'confirmation' → retour à 'creer'
+  const { supprimerCapsule } = useDonnees();
   const [etape, setEtape] = useState('creer');
   const [duree, setDuree] = useState(dureeParDefaut);
   const [media, setMedia] = useState(null); // null = rien de choisi
 
   // Type de capsule : 'media' (photo / vidéo) ou 'lettre'
-  const [type, setType] = useState('media');
+  const [type, setType] = useState(reponse ? 'lettre' : 'media');
   const [texte, setTexte] = useState('');
-  const [pour, setPour] = useState('Moi');
-  const [destinataires, setDestinataires] = useState([]); // identifiants des amis choisis (lettres)
+  const [titre, setTitre] = useState(''); // titre de la lettre (facultatif)
+  const [pour, setPour] = useState(reponse ? 'Un ami' : 'Moi');
+  // identifiants des amis choisis (lettres) ; pour une réponse : l'auteur de la lettre, et lui seul
+  const [destinataires, setDestinataires] = useState(reponse ? [reponse.auteurId] : []);
   const [visibilite, setVisibilite] = useState('Mes abonnés'); // photos / vidéos
-  const [dureeLettre, setDureeLettre] = useState('1 an');
+  const [dureeLettre, setDureeLettre] = useState(reponse ? '1 mois' : '1 an');
 
   // true quand le clavier est affiché
   const [clavierOuvert, setClavierOuvert] = useState(false);
@@ -50,6 +58,7 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
 
   // La capsule ouverte qu'on est en train de lire
   const [capsuleLue, setCapsuleLue] = useState(null);
+  const [origine, setOrigine] = useState('creer'); // l'écran où revenir en fermant la lettre
 
   // Appui sur une de tes capsules
   const ouvrirCapsule = (capsule) => {
@@ -59,6 +68,7 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
     }
     if (capsule.media && capsule.media.type === 'lettre') {
       setCapsuleLue(capsule);
+      setOrigine(etape);
       setEtape('lire');
       return;
     }
@@ -79,7 +89,10 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
     Keyboard.dismiss();
     if (!sujet && !destinatairesOK()) return;
     if (texte.trim().length < 10) {
-      Alert.alert('Ta lettre est vide', 'Écris au moins quelques mots à ton futur toi.');
+      Alert.alert(
+        'Ta lettre est vide',
+        reponse ? `Écris au moins quelques mots à ${reponse.nom}.` : 'Écris au moins quelques mots à ton futur toi.'
+      );
       return;
     }
     setEtape('confirmation');
@@ -122,6 +135,7 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
         capsules={capsules}
         flou={flou}
         onOuvrir={ouvrirCapsule}
+        onSupprimer={supprimerCapsule}
         onRetour={() => setEtape('creer')}
       />
     );
@@ -131,12 +145,11 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
     return (
       <LettreOuverte
         capsule={capsuleLue}
-        onFermer={() => setEtape('creer')}
-        onRepondre={() => {
-          setType('lettre');
-          setTexte('');
-          setEtape('creer');
-        }}
+        auteur={capsuleLue.nom} // vide pour mes lettres, le pseudo de l'ami pour une lettre reçue
+        onSupprimer={supprimerCapsule}
+        // Le bouton « Répondre » n'apparaît que sur une lettre reçue qui m'est adressée
+        onRepondre={(l) => onRepondreLettre({ id: l.id, auteurId: l.auteurId, nom: l.nom })}
+        onFermer={() => setEtape(origine)}
       />
     );
   }
@@ -163,16 +176,21 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
       try {
         const ouverture = sujet ? sujet.revelation : calculerOuverture(estLettre ? dureeLettre : duree);
         const contenu = estLettre
-          ? { type: 'lettre', texte, destinataires: sujet ? [] : destinataires }
+          ? { type: 'lettre', texte, titre, destinataires: sujet ? [] : destinataires }
           : { ...media, visibilite };
-        await onAjouter({ ouverture, media: contenu, sujet });
+        await onAjouter({ ouverture, media: contenu, sujet, repondA: reponse ? reponse.id : null });
 
+        if (reponse) {
+          onFinReponse(); // retour à la liste des amis
+          return;
+        }
         if (sujet) {
           onFinSujet(); // retour au groupe
           return;
         }
         // On vide tout pour la prochaine capsule
         setTexte('');
+        setTitre('');
         setMedia(null);
         setDuree(dureeParDefaut);
         setPour('Moi');
@@ -211,8 +229,14 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
           <Text style={styles.texteBandeau} numberOfLines={2}>Réponse à « {sujet.question} »</Text>
         </View>
       )}
-      {/* Pour un groupe : photo ou vidéo seulement */}
-      {!clavierOuvert && !sujet && <SelecteurType type={type} onChange={setType} />}
+      {/* Réponse à une lettre : on rappelle à qui on répond */}
+      {reponse && !clavierOuvert && (
+        <View style={styles.bandeau}>
+          <Text style={styles.texteBandeau} numberOfLines={1}>Réponse à la lettre de {reponse.nom}</Text>
+        </View>
+      )}
+      {/* Pour un groupe : photo ou vidéo seulement. Pour une réponse : lettre seulement */}
+      {!clavierOuvert && !sujet && !reponse && <SelecteurType type={type} onChange={setType} />}
 
       {type === 'lettre' ? (
         <>
@@ -220,6 +244,8 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
           <ZoneLettre
             texte={texte}
             onChangeTexte={setTexte}
+            titre={titre}
+            onChangeTitre={setTitre}
             pour={pour}
             onChangePour={setPour}
             destinataires={destinataires}
@@ -227,6 +253,7 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
             duree={dureeLettre}
             onChangeDuree={setDureeLettre}
             clavierOuvert={clavierOuvert}
+            destinataireFixe={reponse ? reponse.nom : null}
           />
           {!clavierOuvert && (
             <BoutonSceller texte="Sceller la lettre" icone="mail-outline" onPress={scellerLettre} />
@@ -238,8 +265,6 @@ export default function Publication({ capsules, onAjouter, sujet, onFinSujet, du
           <ZonePhoto media={media} onChoisir={choisirMedia} />
           {!sujet && <Visibilite valeur={visibilite} onChange={setVisibilite} />}
           <BoutonSceller onPress={continuer} />
-          {/* L'espace libre pousse "Mes Capsules" vers le bas */}
-          <View style={{ flex: 1 }} />
           <MesCapsules
             capsules={capsules}
             flou={flou}

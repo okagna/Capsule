@@ -52,7 +52,9 @@ export default function ZonePhoto({ media, onChoisir }) {
 }
 
 const styles = StyleSheet.create({
-  container: {},
+  container: {
+    flex: 1, // prend toute la place libre de l'écran
+  },
   entete: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -73,7 +75,8 @@ const styles = StyleSheet.create({
   },
 
   zonePhoto: {
-    height: 180,
+    flex: 1, // remplit le container (au lieu d'une hauteur fixe)
+    minHeight: 180,
     borderRadius: 28,
     borderWidth: 2,
     borderStyle: 'dashed',

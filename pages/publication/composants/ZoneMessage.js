@@ -33,8 +33,7 @@ const styles = StyleSheet.create({
     fontWeight: '600', 
     color: '#1E1B4B',
 
-  },
-
+  },          
 
   champ: {
     height: 100,
@@ -44,5 +43,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#1E1B4B',
   },
-  compteur: { alignSelf: 'flex-end', fontSize: 12, color: '#5B5675' },
-});
+
+  compteur:{ alignSelf: 'flex-end', 
+    fontSize: 12, 
+    color: '#5B5675' 
+  },
+
+
+  
+}); 
