@@ -21,6 +21,7 @@ import { DonneesProvider, useDonnees } from './utils/donnees';
 import Connexion from './pages/connexion/Connexion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { programmerNotifications } from './utils/notifications';
+import { chargerPreferences, enregistrerPreferences } from './utils/preferences';
 
 const CLE_REGLAGES = 'capsule.reglages'; // où les réglages sont rangés sur le téléphone
 const REGLAGES_DEPART = {
@@ -28,6 +29,11 @@ const REGLAGES_DEPART = {
   flou: true,
   notifOuverture: true,
   rappelVeille: false,
+  notifNouvellesCapsules: true,
+  notifInvitationsGroupes: true,
+  notifActiviteGroupes: true,
+  notifGenerales: true,
+  visibiliteParDefaut: 'Mes abonnés',
 };
 
 // App : l'intro, puis la connexion, puis les écrans (avec les données de la base)
@@ -61,7 +67,7 @@ export default function App() {
     }
     supabase
       .from('profils')
-      .select('pseudo, photo')
+      .select('pseudo, photo, prenom, nom, bio, visible_recherche')
       .eq('id', idUtilisateur)
       .single()
       .then(({ data, error }) => {
@@ -86,18 +92,31 @@ export default function App() {
   }
 
   // Moi = l'utilisateur connecté (id du compte + pseudo et photo de la table profils)
-  const moi = { id: session.user.id, pseudo: monProfil?.pseudo || '…', photo: monProfil?.photo || null };
+  const moi = {
+    id: session.user.id,
+    pseudo: monProfil?.pseudo || '…',
+    photo: monProfil?.photo || null,
+    prenom: monProfil?.prenom || '',
+    nom: monProfil?.nom || '',
+    bio: monProfil?.bio || '',
+  };
 
   // key : si on change de compte, tout repart de zéro
   return (
     <DonneesProvider key={moi.id} moi={moi}>
-      <Ecrans moi={moi} email={session.user.email} monProfil={monProfil} onProfilModifie={setMonProfil} />
+      <Ecrans
+        moi={moi}
+        email={session.user.email}
+        utilisateur={session.user}
+        monProfil={monProfil}
+        onProfilModifie={setMonProfil}
+      />
     </DonneesProvider>
   );
 }
 
 // Les écrans de l'appli, une fois connecté
-function Ecrans({ moi, email, monProfil, onProfilModifie }) {
+function Ecrans({ moi, email, utilisateur, monProfil, onProfilModifie }) {
   const { groupes, mesCapsules, capsulesAmis, creerCapsule, creerGroupe, recharger } = useDonnees();
 
   const [onglet, setOnglet] = useState('capsules');
@@ -116,20 +135,40 @@ function Ecrans({ moi, email, monProfil, onProfilModifie }) {
   // Les réglages de l'appli, sauvegardés sur le téléphone (AsyncStorage)
   const [reglages, setReglages] = useState(REGLAGES_DEPART);
 
-  // Au démarrage : on relit les réglages sauvegardés
+  // Au démarrage : les réglages du téléphone d'abord (rapide), puis ceux du serveur (ils gagnent)
   useEffect(() => {
-    AsyncStorage.getItem(CLE_REGLAGES)
-      .then((texte) => {
-        if (texte) setReglages({ ...REGLAGES_DEPART, ...JSON.parse(texte) });
-      })
-      .catch(() => {}); // rien de sauvegardé ou lecture impossible : on garde ceux de départ
-  }, []);
+    let annule = false;
+    (async () => {
+      let locaux = {};
+      try {
+        const texte = await AsyncStorage.getItem(CLE_REGLAGES);
+        if (texte) locaux = JSON.parse(texte);
+      } catch (e) {} // rien de sauvegardé : on garde ceux de départ
+      if (!annule) setReglages({ ...REGLAGES_DEPART, ...locaux });
 
-  // Change un seul réglage, en gardant les autres, puis sauvegarde
+      try {
+        const serveur = await chargerPreferences(moi.id);
+        const finaux = { ...REGLAGES_DEPART, ...locaux, ...(serveur || {}) };
+        if (annule) return;
+        setReglages(finaux);
+        AsyncStorage.setItem(CLE_REGLAGES, JSON.stringify(finaux)).catch(() => {});
+        // Première fois sur le serveur : on y envoie les réglages actuels
+        if (!serveur) await enregistrerPreferences(moi.id, finaux);
+      } catch (e) {
+        console.warn('Préférences serveur :', e.message); // hors ligne : on garde ceux du téléphone
+      }
+    })();
+    return () => {
+      annule = true;
+    };
+  }, [moi.id]);
+
+  // Change un seul réglage, en gardant les autres, puis sauvegarde (téléphone + serveur)
   const changerReglage = (cle, valeur) => {
     const nouveaux = { ...reglages, [cle]: valeur };
     setReglages(nouveaux);
     AsyncStorage.setItem(CLE_REGLAGES, JSON.stringify(nouveaux)).catch(() => {});
+    enregistrerPreferences(moi.id, nouveaux).catch((e) => console.warn('Préférences serveur :', e.message));
   };
 
   // Notifications : on les reprogramme seulement si quelque chose a vraiment changé
@@ -229,6 +268,11 @@ function Ecrans({ moi, email, monProfil, onProfilModifie }) {
           onRetour={() => changerOnglet('capsules')}
           onOuvrirReglages={() => changerOnglet('reglages')}
           onMonQRCode={() => ouvrirQR('monQR')}
+          onOuvrirGroupe={(id) => {
+            setGroupeOuvert(id);
+            changerOnglet('groupe');
+          }}
+          onCreerGroupe={() => changerOnglet('creerGroupe')}
           onModifier={() => {
             setRetourModif('profil');
             changerOnglet('modifierProfil');
@@ -263,14 +307,23 @@ function Ecrans({ moi, email, monProfil, onProfilModifie }) {
           // Réponse envoyée : on revient à l'écran de création normal
           onFinReponse={() => setLettreCible(null)}
           dureeParDefaut={reglages.dureeParDefaut}
+          visibiliteParDefaut={reglages.visibiliteParDefaut}
           flou={reglages.flou}
         />
       )}
       {onglet === 'reglages' && (
         <Parametres
+          moi={moi}
           reglages={reglages}
           profil={monProfil}
           email={email}
+          utilisateur={utilisateur}
+          onVoirProfil={() => changerOnglet('profil')}
+          onOuvrirGroupe={(id) => {
+            setGroupeOuvert(id);
+            changerOnglet('groupe');
+          }}
+          onCreerGroupe={() => changerOnglet('creerGroupe')}
           onChanger={changerReglage}
           onModifierProfil={() => {
             setRetourModif('reglages');

@@ -22,7 +22,7 @@ import { useDonnees } from '../../utils/donnees';
 // reponse (facultatif) : { id, auteurId, nom } la lettre reçue à laquelle on répond.
 // On écrit alors directement une lettre, adressée seulement à son auteur.
 export default function Publication({
-  capsules, onAjouter, sujet, onFinSujet, reponse, onFinReponse, onRepondreLettre, dureeParDefaut = '48 h', flou = true,
+  capsules, onAjouter, sujet, onFinSujet, reponse, onFinReponse, onRepondreLettre, dureeParDefaut = '48 h', visibiliteParDefaut = 'Mes abonnés', flou = true,
 }) {
   // L'étape affichée :
   // photo/vidéo : 'creer' → 'duree' → 'confirmation' → retour à 'creer'
@@ -39,7 +39,7 @@ export default function Publication({
   const [pour, setPour] = useState(reponse ? 'Un ami' : 'Moi');
   // identifiants des amis choisis (lettres) ; pour une réponse : l'auteur de la lettre, et lui seul
   const [destinataires, setDestinataires] = useState(reponse ? [reponse.auteurId] : []);
-  const [visibilite, setVisibilite] = useState('Mes abonnés'); // photos / vidéos
+  const [visibilite, setVisibilite] = useState(visibiliteParDefaut); // photos / vidéos (réglage dans Paramètres)
   const [dureeLettre, setDureeLettre] = useState(reponse ? '1 mois' : '1 an');
 
   // true quand le clavier est affiché

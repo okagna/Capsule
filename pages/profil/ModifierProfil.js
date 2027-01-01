@@ -8,10 +8,13 @@ import * as ImagePicker from 'expo-image-picker';
 import Verre from '../../composants/Verre';
 import { supabase } from '../../utils/supabase';
 
-// Modifier son pseudo et sa photo de profil.
+// Modifier sa photo, son prénom et nom, son pseudo et sa bio.
 // La photo va dans le bucket public "avatars", dans le dossier de l'utilisateur.
 export default function ModifierProfil({ moi, onEnregistre, onRetour }) {
   const [pseudo, setPseudo] = useState(moi.pseudo === '…' ? '' : moi.pseudo);
+  const [prenom, setPrenom] = useState(moi.prenom || '');
+  const [nomFamille, setNomFamille] = useState(moi.nom || '');
+  const [bio, setBio] = useState(moi.bio || '');
   const [nouvellePhoto, setNouvellePhoto] = useState(null); // photo choisie mais pas encore envoyée
   const [photoRetiree, setPhotoRetiree] = useState(false);
   const [enCours, setEnCours] = useState(false);
@@ -84,9 +87,15 @@ export default function ModifierProfil({ moi, onEnregistre, onRetour }) {
 
       const { data, error } = await supabase
         .from('profils')
-        .update({ pseudo: nom, photo })
+        .update({
+          pseudo: nom,
+          photo,
+          prenom: prenom.trim() || null,
+          nom: nomFamille.trim() || null,
+          bio: bio.trim() || null,
+        })
         .eq('id', moi.id)
-        .select('pseudo, photo')
+        .select('pseudo, photo, prenom, nom, bio, visible_recherche')
         .single();
 
       if (error) {
@@ -101,7 +110,13 @@ export default function ModifierProfil({ moi, onEnregistre, onRetour }) {
     }
   };
 
-  const rienAChanger = pseudo.trim() === moi.pseudo && !nouvellePhoto && !photoRetiree;
+  const rienAChanger =
+    pseudo.trim() === moi.pseudo &&
+    prenom.trim() === (moi.prenom || '') &&
+    nomFamille.trim() === (moi.nom || '') &&
+    bio.trim() === (moi.bio || '') &&
+    !nouvellePhoto &&
+    !photoRetiree;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -151,6 +166,53 @@ export default function ModifierProfil({ moi, onEnregistre, onRetour }) {
         </View>
         <Text style={styles.aide}>3 à 20 caractères : lettres, chiffres, _ ou .</Text>
 
+        {/* Prénom et nom (facultatifs) */}
+        <Text style={styles.label}>Prénom</Text>
+        <View style={styles.champ}>
+          <TextInput
+            style={styles.input}
+            value={prenom}
+            onChangeText={setPrenom}
+            maxLength={40}
+            placeholder="Facultatif"
+            placeholderTextColor="#9A94B8"
+            autoComplete="given-name"
+            textContentType="givenName"
+            accessibilityLabel="Prénom"
+          />
+        </View>
+        <Text style={styles.label}>Nom</Text>
+        <View style={styles.champ}>
+          <TextInput
+            style={styles.input}
+            value={nomFamille}
+            onChangeText={setNomFamille}
+            maxLength={40}
+            placeholder="Facultatif"
+            placeholderTextColor="#9A94B8"
+            autoComplete="family-name"
+            textContentType="familyName"
+            accessibilityLabel="Nom"
+          />
+        </View>
+
+        {/* Bio */}
+        <Text style={styles.label}>Biographie</Text>
+        <View style={[styles.champ, styles.champBio]}>
+          <TextInput
+            style={[styles.input, styles.inputBio]}
+            value={bio}
+            onChangeText={setBio}
+            maxLength={160}
+            multiline
+            textAlignVertical="top"
+            placeholder="Quelques mots sur toi"
+            placeholderTextColor="#9A94B8"
+            accessibilityLabel="Biographie"
+          />
+        </View>
+        <Text style={styles.aide}>{bio.length} / 160</Text>
+
         {/* Enregistrer */}
         <Pressable
           onPress={enregistrer}
@@ -169,6 +231,8 @@ export default function ModifierProfil({ moi, onEnregistre, onRetour }) {
 }
 
 const styles = StyleSheet.create({
+  champBio: { height: 110, alignItems: 'flex-start', paddingTop: 12 },
+  inputBio: { height: 90 },
   container: { flex: 1, backgroundColor: '#EEEAFB' },
   contenu: { paddingTop: 70, paddingHorizontal: 20, paddingBottom: 60 },
   entete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

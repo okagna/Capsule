@@ -101,6 +101,16 @@ export function DonneesProvider({ moi, children }) {
       .catch(() => {});
   }, [moi?.id]);
 
+  // Lettres de mes amis que j'ai masquées (en supprimant une conversation), gardées sur le téléphone
+  const [lettresMasquees, setLettresMasquees] = useState([]);
+  const CLE_MASQUEES = 'lettresMasquees-' + (moi?.id || '');
+  useEffect(() => {
+    if (!moi?.id) return;
+    AsyncStorage.getItem(CLE_MASQUEES)
+      .then((t) => setLettresMasquees(t ? JSON.parse(t) : []))
+      .catch(() => {});
+  }, [moi?.id]);
+
   // Marque une lettre reçue comme lue
   const marquerLue = (id) => {
     setLettresLues((avant) => {
@@ -378,16 +388,21 @@ export function DonneesProvider({ moi, children }) {
     await recharger();
   };
 
-  // Cherche des utilisateurs par pseudo (sauf moi)
+  // Cherche des utilisateurs par pseudo (sauf moi, ceux qui se sont cachés et ceux que j'ai bloqués)
   const rechercher = async (texte) => {
     const { data, error } = await supabase
       .from('profils')
       .select('id, pseudo, photo')
       .ilike('pseudo', `%${texte.replace(/[%_]/g, '')}%`)
       .neq('id', moi.id)
+      .eq('visible_recherche', true)
       .limit(20);
     if (error) throw new Error(error.message);
-    return data.map((p) => ({ id: p.id, nom: p.pseudo, photo: p.photo }));
+    const { data: bloques } = await supabase.from('blocages').select('bloque_id').eq('bloqueur_id', moi.id);
+    const idsBloques = (bloques || []).map((b) => b.bloque_id);
+    return data
+      .filter((p) => !idsBloques.includes(p.id))
+      .map((p) => ({ id: p.id, nom: p.pseudo, photo: p.photo }));
   };
 
   // Supprime une de MES capsules (et son fichier s'il y en a un)
@@ -398,6 +413,25 @@ export function DonneesProvider({ moi, children }) {
     }
     const { error } = await supabase.from('capsules').delete().eq('id', capsule.id).eq('auteur_id', moi.id);
     if (error) throw new Error(error.message);
+    await recharger();
+  };
+
+  // Supprime toute une conversation :
+  // - MES lettres sont effacées pour de bon
+  // - celles de l'ami ne peuvent pas l'être (elles sont à lui) : on les masque chez moi.
+  //   S'il répond, sa nouvelle lettre n'est pas masquée, donc la conversation réapparaît.
+  const supprimerConversation = async (lettresDuFil) => {
+    const miennes = lettresDuFil.filter((l) => !l.nom).map((l) => l.id);
+    const siennes = lettresDuFil.filter((l) => l.nom).map((l) => l.id);
+    if (miennes.length > 0) {
+      const { error } = await supabase.from('capsules').delete().in('id', miennes).eq('auteur_id', moi.id);
+      if (error) throw new Error(error.message);
+    }
+    if (siennes.length > 0) {
+      const apres = [...new Set([...lettresMasquees, ...siennes])];
+      setLettresMasquees(apres);
+      AsyncStorage.setItem(CLE_MASQUEES, JSON.stringify(apres)).catch(() => {});
+    }
     await recharger();
   };
 
@@ -439,12 +473,14 @@ export function DonneesProvider({ moi, children }) {
   // Les lettres reçues, ouvertes, que je n'ai pas encore lues
   const maintenant = Date.now();
   const nouvellesLettres = capsulesAmis.filter(
-    (c) => c.media && c.media.type === 'lettre' && c.pourMoi && c.ouverture <= maintenant && !lettresLues.includes(c.id)
+    (c) => c.media && c.media.type === 'lettre' && c.pourMoi && c.ouverture <= maintenant && !lettresLues.includes(c.id) && !lettresMasquees.includes(c.id)
   );
 
   const valeur = {
     moi,
     lettresLues,
+    lettresMasquees,
+    supprimerConversation,
     marquerLue,
     nouvellesLettres,
     chargement,

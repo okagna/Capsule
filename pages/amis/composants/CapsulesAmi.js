@@ -42,8 +42,8 @@ export default function CapsulesAmi({ personne, flou = true, onRetour, onLire })
     }
   };
 
-  const fermees = personne.capsules.filter((c) => !c.ouverte);
-  const ouvertes = personne.capsules.filter((c) => c.ouverte);
+  // Les capsules les plus récemment déposées en haut
+  const recentes = [...personne.capsules].sort((a, b) => b.creation - a.creation);
 
   const ligne = (c) => {
     const type = c.media && c.media.type;
@@ -99,10 +99,7 @@ export default function CapsulesAmi({ personne, flou = true, onRetour, onLire })
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
-        {fermees.length > 0 && <Text style={styles.titreSection}>À venir</Text>}
-        {fermees.map(ligne)}
-        {ouvertes.length > 0 && <Text style={styles.titreSection}>Ouvertes</Text>}
-        {ouvertes.map(ligne)}
+        {recentes.map(ligne)}
       </ScrollView>
     </View>
   );

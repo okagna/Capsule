@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { StyleSheet, View, Animated, PanResponder } from 'react-native';
+import { StyleSheet, View, Animated, PanResponder, Pressable } from 'react-native';
 import CarteProchaine from './CarteProchaine';
 
 const SEUIL = 110; // distance (en points) à glisser pour changer de carte
@@ -8,7 +8,9 @@ const DECALAGE = 12; // de combien chaque carte derrière dépasse en haut
 // Une pile de cartes façon Tinder :
 // - glisser vers la GAUCHE : la carte s'envole, la suivante (derrière) passe devant
 // - glisser vers la DROITE : la carte précédente revient par la gauche, par-dessus
-export default function PileCartes({ capsules, largeur, flou, maintenant, index, onChangeIndex }) {
+// rendreCarte (facultatif) : une fonction qui dessine une carte ; sinon c'est CarteProchaine (l'accueil)
+// onAppui (facultatif) : appelé quand on touche la carte du dessus
+export default function PileCartes({ capsules, largeur, flou, maintenant, index, onChangeIndex, rendreCarte, onAppui }) {
   const x = useRef(new Animated.Value(0)).current;
   const sortie = largeur * 1.4; // distance pour qu'une carte sorte de l'écran
 
@@ -105,6 +107,7 @@ export default function PileCartes({ capsules, largeur, flou, maintenant, index,
   });
 
   const props = { largeur, flou, maintenant, pile: false };
+  const carte = (c) => (rendreCarte ? rendreCarte(c) : <CarteProchaine capsule={c} {...props} />);
   const haut = DECALAGE * couches * 2;
 
   return (
@@ -112,18 +115,20 @@ export default function PileCartes({ capsules, largeur, flou, maintenant, index,
       {/* Les capsules suivantes, derrière (la plus lointaine d'abord) */}
       {apresSuivante && (
         <Animated.View pointerEvents="none" style={[styles.absolu, { top: haut }, styleDerriere(2)]}>
-          <CarteProchaine capsule={apresSuivante} {...props} />
+          {carte(apresSuivante)}
         </Animated.View>
       )}
       {suivante && (
         <Animated.View pointerEvents="none" style={[styles.absolu, { top: haut }, styleDerriere(1)]}>
-          <CarteProchaine capsule={suivante} {...props} />
+          {carte(suivante)}
         </Animated.View>
       )}
 
       {/* La capsule du dessus */}
       <Animated.View style={{ transform: [{ translateX: xDessus }, { rotate: rotationDessus }] }}>
-        <CarteProchaine capsule={capsules[index]} {...props} />
+        <Pressable onPress={onAppui ? () => onAppui(capsules[index]) : undefined} disabled={!onAppui}>
+          {carte(capsules[index])}
+        </Pressable>
       </Animated.View>
 
       {/* La capsule précédente, qui revient par la gauche par-dessus tout */}
@@ -132,7 +137,7 @@ export default function PileCartes({ capsules, largeur, flou, maintenant, index,
           pointerEvents="none"
           style={[styles.absolu, { top: haut, transform: [{ translateX: xPrecedente }, { rotate: rotationPrecedente }] }]}
         >
-          <CarteProchaine capsule={precedente} {...props} />
+          {carte(precedente)}
         </Animated.View>
       )}
     </View>

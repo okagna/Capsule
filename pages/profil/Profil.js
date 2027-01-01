@@ -4,16 +4,34 @@ import Verre from '../../composants/Verre';
 import ImageFond from '../../composants/ImageFond';
 import { useDonnees } from '../../utils/donnees';
 import MesAmis from './MesAmis';
+import MesGroupes from './MesGroupes';
+import ListeCapsules from '../publication/composants/ListeCapsules';
+import LettreOuverte from '../publication/composants/LettreOuverte';
 import { useState } from 'react';
 import { estOuverte, tempsRestant } from '../../utils/dates';
 
-export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRCode, onModifier }) {
+export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRCode, onModifier, onOuvrirGroupe, onCreerGroupe }) {
   const { width } = useWindowDimensions();
   const profil = moi;
 
   // Tout vient de la base : mes capsules, mes amis, mes groupes
   const { mesCapsules: capsules, amis, groupes, supprimerCapsule } = useDonnees();
-  const [voirAmis, setVoirAmis] = useState(false); // la liste de mes amis est affichée ?
+  // Ce qu'on affiche par-dessus le profil : null, 'amis', 'capsules' ou 'groupes'
+  const [vue, setVue] = useState(null);
+  const [lettreLue, setLettreLue] = useState(null); // la lettre ouverte (ou null)
+  const [retourLettre, setRetourLettre] = useState(null); // où revenir en fermant la lettre
+
+  // Appui sur une capsule : on lit les lettres ouvertes, sinon un petit message
+  const ouvrir = (c) => {
+    if (!estOuverte(c.ouverture)) {
+      Alert.alert('Capsule scellée 🔒', `Elle se révélera ${tempsRestant(c.ouverture).toLowerCase()}.`);
+    } else if (c.media && c.media.type === 'lettre') {
+      setRetourLettre(vue);
+      setLettreLue(c);
+    } else {
+      Alert.alert('Capsule ouverte', 'La lecture des photos et vidéos arrive bientôt.');
+    }
+  };
 
   // Appui long sur une capsule de la grille : proposer de la supprimer
   const proposerSuppression = (c) => {
@@ -37,12 +55,40 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
   const taille = (width - 40 - 2 * 8) / 3;
 
   const statistiques = [
-    { label: 'Capsules', valeur: capsules.length },
-    { label: 'Amis', valeur: amis.length },
-    { label: 'Groupes', valeur: groupes.length },
+    { label: 'Capsules', valeur: capsules.length, vue: 'capsules' },
+    { label: 'Amis', valeur: amis.length, vue: 'amis' },
+    { label: 'Groupes', valeur: groupes.length, vue: 'groupes' },
   ];
 
-  if (voirAmis) return <MesAmis onRetour={() => setVoirAmis(false)} />;
+  // Les écrans qui s'ouvrent depuis le profil
+  if (lettreLue) {
+    return (
+      <LettreOuverte
+        capsule={lettreLue}
+        auteur={lettreLue.nom}
+        onSupprimer={supprimerCapsule}
+        onFermer={() => {
+          setLettreLue(null);
+          setVue(retourLettre);
+        }}
+      />
+    );
+  }
+  if (vue === 'amis') return <MesAmis onRetour={() => setVue(null)} />;
+  if (vue === 'groupes') {
+    return <MesGroupes onRetour={() => setVue(null)} onOuvrirGroupe={onOuvrirGroupe} onCreerGroupe={onCreerGroupe} />;
+  }
+  if (vue === 'capsules') {
+    return (
+      <ListeCapsules
+        capsules={capsules}
+        flou={flou}
+        onOuvrir={ouvrir}
+        onSupprimer={supprimerCapsule}
+        onRetour={() => setVue(null)}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -67,6 +113,11 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
             )}
           </Verre>
           <Text style={styles.nom}>{profil.pseudo}</Text>
+          {/* Prénom / nom et bio : seulement s'ils sont remplis */}
+          {profil.prenom || profil.nom ? (
+            <Text style={styles.nomComplet}>{[profil.prenom, profil.nom].filter(Boolean).join(' ')}</Text>
+          ) : null}
+          {profil.bio ? <Text style={styles.bio}>{profil.bio}</Text> : null}
         </View>
 
         {/* Chiffres */}
@@ -74,15 +125,12 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
           {statistiques.map((s, i) => (
             <Pressable
               key={s.label}
-              // Appui sur « Amis » : la liste de mes amis
-              onPress={s.label === 'Amis' ? () => setVoirAmis(true) : undefined}
+              // Chaque chiffre ouvre sa liste : Capsules, Amis ou Groupes
+              onPress={() => setVue(s.vue)}
               style={[styles.stat, i > 0 && styles.statSeparee]}
             >
               <Text style={styles.valeur}>{s.valeur}</Text>
-              <Text style={styles.labelStat}>
-                {s.label}
-                {s.label === 'Amis' ? ' ›' : ''}
-              </Text>
+              <Text style={styles.labelStat}>{s.label} ›</Text>
             </Pressable>
           ))}
         </Verre>
@@ -110,7 +158,7 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
         ) : (
           <View style={styles.grille}>
             {capsules.map((c) => (
-              <CaseCapsule key={c.id} capsule={c} taille={taille} flou={flou} onLongPress={() => proposerSuppression(c)} />
+              <CaseCapsule key={c.id} capsule={c} taille={taille} flou={flou} onPress={() => ouvrir(c)} onLongPress={() => proposerSuppression(c)} />
             ))}
           </View>
         )}
@@ -120,13 +168,14 @@ export default function Profil({ moi, flou, onRetour, onOuvrirReglages, onMonQRC
 }
 
 // Une case de la grille : photo (floutée si fermée), lettre ou sablier
-function CaseCapsule({ capsule, taille, flou, onLongPress }) {
+function CaseCapsule({ capsule, taille, flou, onPress, onLongPress }) {
   const ouverte = estOuverte(capsule.ouverture);
   const media = capsule.media;
   const avecImage = media && media.uri && media.type !== 'lettre';
 
   return (
     <Pressable
+      onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={400}
       style={({ pressed }) => [styles.case, { width: taille, height: taille }, pressed && { opacity: 0.8 }]}
@@ -163,6 +212,8 @@ const styles = StyleSheet.create({
   cadrePhoto: { width: 120, height: 120, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   photo: { width: 120, height: 120, borderRadius: 60 },
   nom: { marginTop: 14, fontSize: 26, fontWeight: 'bold', color: '#1E1B4B' },
+  nomComplet: { marginTop: 2, fontSize: 16, color: '#5B5675' },
+  bio: { marginTop: 8, paddingHorizontal: 20, fontSize: 15, lineHeight: 21, color: '#3B3858', textAlign: 'center' },
   pseudo: { marginTop: 4, fontSize: 15, color: '#6B6690' },
   bio: { marginTop: 10, fontSize: 15, color: '#3B3858', textAlign: 'center' },
   stats: { flexDirection: 'row', marginTop: 24, paddingVertical: 16 },

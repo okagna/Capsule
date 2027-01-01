@@ -8,7 +8,7 @@ import ImageFond from '../../../composants/ImageFond';
 
 // capsules : MES capsules. Les lettres reçues viennent directement de useDonnees().
 export default function ListeCapsules({ capsules, onRetour, flou = true, onOuvrir, onSupprimer }) {
-  const { nomsDestinataires, capsulesAmis, nouvellesLettres, filDeLettre, amis } = useDonnees();
+  const { nomsDestinataires, capsulesAmis, nouvellesLettres, filDeLettre, amis, lettresMasquees, supprimerConversation } = useDonnees();
   const idsNouvelles = nouvellesLettres.map((l) => l.id);
   const [onglet, setOnglet] = useState('lettres'); // 'lettres' ou 'medias'
   const [toutVoir, setToutVoir] = useState({}); // sections dépliées : { 'À moi': true, ... }
@@ -62,7 +62,31 @@ export default function ListeCapsules({ capsules, onRetour, flou = true, onOuvri
         titre: [...lettres].reverse().find((l) => l.media && l.media.titre)?.media.titre,
       };
     })
+    // Conversation supprimée : toutes ses lettres sont masquées → on ne l'affiche plus
+    .filter((conv) => !conv.lettres.every((l) => lettresMasquees.includes(l.id)))
     .sort((a, b) => b.derniere.creation - a.derniere.creation); // les plus actives d'abord
+
+  const effacerConversation = (conv) => {
+    const n = conv.lettres.filter((l) => !l.nom).length;
+    Alert.alert(
+      `Supprimer la conversation avec ${conv.nom} ?`,
+      `${n > 0 ? `Tes ${n} lettre${n > 1 ? 's' : ''} ser${n > 1 ? 'ont effacées' : 'a effacée'} pour toujours. ` : ''}Celles de ${conv.nom} disparaîtront de ta liste (s’il te répond, la conversation reviendra).`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await supprimerConversation(conv.lettres);
+            } catch (e) {
+              Alert.alert('Suppression impossible', e.message);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const nbLettres = aMoi.length + envoyees.length + recues.length;
 
@@ -109,7 +133,9 @@ export default function ListeCapsules({ capsules, onRetour, flou = true, onOuvri
           </Text>
         </View>
 
-        <Ionicons name="chevron-forward" size={20} color="#A796F0" />
+        <Pressable onPress={() => effacerConversation(conv)} hitSlop={10} style={styles.poubelle}>
+          <Ionicons name="trash-outline" size={20} color="#D64545" />
+        </Pressable>
       </Pressable>
     );
   };

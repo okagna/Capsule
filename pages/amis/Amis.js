@@ -29,19 +29,20 @@ export default function Amis({ onAjouter, onOuvrirGroupe, onCreerGroupe, onRepon
 
   const personnes = Object.values(parAmi).map((p) => {
     const fermees = p.capsules.filter((c) => !c.ouverte).sort((a, b) => a.ouverture - b.ouverture);
-    const ouvertes = p.capsules.filter((c) => c.ouverte).sort((a, b) => b.ouverture - a.ouverture);
+    // Les capsules de l'ami, la plus récemment déposée d'abord
+    const recentes = [...p.capsules].sort((a, b) => b.creation - a.creation);
     return {
       ...p,
-      capsules: [...fermees, ...ouvertes], // les prochaines d'abord, puis les ouvertes (récentes d'abord)
+      capsules: recentes,
       nbFermees: fermees.length,
-      // La capsule mise en avant : la prochaine à s'ouvrir, sinon la dernière ouverte
-      vedette: fermees[0] || ouvertes[0],
+      // La miniature : sa dernière capsule déposée
+      vedette: recentes[0],
       statut: fermees.length > 0 ? `Prochaine ${tempsRestant(fermees[0].ouverture).toLowerCase()}` : 'Tout est ouvert',
-      // pour trier les cartes : d'abord ceux qui ont une capsule bientôt ouverte
-      tri: fermees.length > 0 ? fermees[0].ouverture : Number.MAX_SAFE_INTEGER - ouvertes[0].ouverture,
+      derniere: recentes[0].creation,
     };
   });
-  personnes.sort((a, b) => a.tri - b.tri);
+  // L'ami qui a déposé une capsule le plus récemment est en haut
+  personnes.sort((a, b) => b.derniere - a.derniere);
 
   const amiAffiche = personnes.find((p) => p.id === amiOuvert);
 
